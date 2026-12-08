@@ -1,4 +1,5 @@
-use anyhow::{Context, Result};
+use anyhow::{Context, Result, ensure};
+use chrono::{NaiveDate, NaiveTime};
 use serde::Deserialize;
 use std::fs;
 use std::path::{Path, PathBuf};
@@ -37,11 +38,81 @@ pub struct Config {
     pub webhook_file: Option<PathBuf>,
 }
 
+fn is_valid_key(s: &str) -> bool {
+    !s.is_empty()
+        && s.bytes()
+            .all(|b| b.is_ascii_alphanumeric() || b == b'-' || b == b'_')
+}
+
+fn parse_time(s: &str) -> Result<NaiveTime> {
+    Ok(NaiveTime::parse_from_str(s, "%H:%M")?)
+}
+
 impl Config {
     pub fn load(path: &Path) -> Result<Self> {
         let raw = fs::read_to_string(path).context("failed to read config file")?;
-        let cfg: Self = toml::from_str(&raw)
+        let mut cfg: Self = toml::from_str(&raw)
             .map_err(|err| anyhow::anyhow!("invalid TOML: {}", err.message()))?;
+        cfg.seat = cfg.seat.to_ascii_uppercase();
+        cfg.validate()?;
         Ok(cfg)
+    }
+
+    pub fn validate(&self) -> Result<()> {
+        ensure!(
+            is_valid_key(&self.campaign) && self.movie_id > 0 && self.city_id > 0,
+            "invalid campaign name or movie/city id"
+        );
+        ensure!(
+            [&self.movie, &self.city, &self.cinema]
+                .iter()
+                .all(|s| !s.trim().is_empty()),
+            "movie, city, and cinema must not be empty"
+        );
+        ensure!(
+            regex::Regex::new("^[A-Z]+-[1-9][0-9]*$")?.is_match(&self.seat),
+            "seat should look like J-8"
+        );
+        ensure!(
+            parse_time(&self.start)? <= parse_time(&self.end)?,
+            "start time must be <= end time"
+        );
+
+        for d in &self.dates {
+            NaiveDate::parse_from_str(d, "%Y-%m-%d")?;
+        }
+
+        ensure!(
+            self.interval_secs >= 30 && (5..=180).contains(&self.timeout_secs),
+            "interval must be >= 30s and timeout between 5 and 180s"
+        );
+        ensure!(
+            (1..=2).contains(&self.max_attempts)
+                && self.retry_after_secs <= self.retry_window_secs
+                && self.retry_window_secs <= 3600,
+            "invalid retry settings"
+        );
+        ensure!(
+            self.mode == Mode::Alert || self.accept_terms,
+            "checkout mode requires accept_terms = true"
+        );
+        Ok(())
+    }
+
+    pub fn listing(&self) -> String {
+        format!(
+            "https://www.qfxcinemas.com/now-showing-booking/{}/{}/",
+            self.movie_id, self.city_id
+        )
+    }
+
+    pub fn allows(&self, t: NaiveTime) -> bool {
+        let start = parse_time(&self.start).unwrap();
+        let end = parse_time(&self.end).unwrap();
+        start <= t && t <= end
+    }
+
+    pub fn date_ok(&self, d: NaiveDate) -> bool {
+        self.dates.is_empty() || self.dates.contains(&d.to_string())
     }
 }
