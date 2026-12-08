@@ -1,0 +1,7 @@
+/target
+/config.toml
+/.state
+.env*
+*.log
+*.webloc
+.DS_Store
