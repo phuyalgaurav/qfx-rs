@@ -116,3 +116,33 @@ impl Config {
         self.dates.is_empty() || self.dates.contains(&d.to_string())
     }
 }
+
+#[cfg(test)]
+pub fn example() -> Config {
+    toml::from_str(include_str!("../example.toml")).unwrap()
+}
+
+#[test]
+fn boundaries() {
+    let mut cfg = example();
+    cfg.validate().unwrap();
+
+    let cases = [
+        ("17:59", false),
+        ("18:00", true),
+        ("18:59", true),
+        ("19:00", true),
+        ("19:01", false),
+    ];
+    for (time_str, expected) in cases {
+        assert_eq!(cfg.allows(parse_time(time_str).unwrap()), expected);
+    }
+
+    // checkout mode without accept_terms should fail
+    cfg.mode = Mode::Checkout;
+    assert!(cfg.validate().is_err());
+
+    cfg.accept_terms = true;
+    cfg.max_attempts = 3;
+    assert!(cfg.validate().is_err());
+}
