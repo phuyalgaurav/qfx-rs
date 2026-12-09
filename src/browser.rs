@@ -25,6 +25,7 @@ pub struct Browser {
     _proc: ChromeProc,
     next_id: u64,
     timeout: Duration,
+    last_layout: Option<(String, String)>,
 }
 
 pub fn pause(ms: u64) {
@@ -106,12 +107,15 @@ impl Browser {
         stream.set_write_timeout(Some(timeout))?;
         let (socket, _) = client(ws_url.as_str(), stream)?;
 
-        Ok(Self {
+        let mut browser = Self {
             socket,
             _proc: proc,
             next_id: 0,
             timeout,
-        })
+            last_layout: None,
+        };
+        browser.call("Network.enable", json!({}))?;
+        Ok(browser)
     }
 
     fn call(&mut self, method: &str, params: Value) -> Result<Value> {
@@ -137,9 +141,34 @@ impl Browser {
                 );
                 return Ok(val["result"].clone());
             }
+
+            // sniff QFX's seat-layout API call as events stream by
+            if val["method"] == "Network.responseReceived" {
+                let params = &val["params"];
+                if let Some((_, schedule_id)) = params["response"]["url"]
+                    .as_str()
+                    .and_then(|u| u.split_once("/seat-layout/"))
+                    && !schedule_id.is_empty()
+                    && schedule_id.bytes().all(|b| b.is_ascii_digit())
+                {
+                    let req_id = params["requestId"].as_str().unwrap_or_default().to_owned();
+                    self.last_layout = Some((req_id, schedule_id.to_owned()));
+                }
+            }
         }
 
         bail!("CDP command timed out: {method}")
+    }
+
+    pub fn layout(&mut self) -> Result<(String, Value)> {
+        let (req_id, schedule_id) = self
+            .last_layout
+            .take()
+            .context("did not capture seat-layout response")?;
+        let resp = self.call("Network.getResponseBody", json!({ "requestId": req_id }))?;
+        let body = resp["body"].as_str().context("seat-layout body missing")?;
+        let parsed: Value = serde_json::from_str(body)?;
+        Ok((schedule_id, parsed))
     }
 
     pub fn eval(&mut self, expr: &str) -> Result<Value> {
@@ -183,6 +212,7 @@ impl Browser {
     }
 
     pub fn go(&mut self, url: &str) -> Result<()> {
+        self.last_layout = None;
         self.call("Page.navigate", json!({ "url": url }))?;
         self.wait(&format!(
             "location.href === {} && document.readyState !== 'loading'",
