@@ -205,11 +205,15 @@ impl Browser {
 
     pub fn wait(&mut self, expr: &str) -> Result<()> {
         let started = Instant::now();
+        let check = format!(
+            "(/verify you are human|performing security verification/i.test(body) ? 'verification' : Boolean({expr}))"
+        );
         while started.elapsed() < self.timeout {
-            if let Ok(Value::Bool(true)) = self.eval(&format!("Boolean({expr})")) {
-                return Ok(());
+            match self.eval(&check) {
+                Ok(Value::Bool(true)) => return Ok(()),
+                Ok(Value::String(_)) => bail!("site is asking for human verification"),
+                _ => pause(250),
             }
-            pause(250);
         }
 
         let snippet: String = expr.chars().take(70).collect();
