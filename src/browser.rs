@@ -168,4 +168,53 @@ impl Browser {
         );
         Ok(res["result"]["value"].clone())
     }
+
+    pub fn wait(&mut self, expr: &str) -> Result<()> {
+        let started = Instant::now();
+        while started.elapsed() < self.timeout {
+            if let Ok(Value::Bool(true)) = self.eval(&format!("Boolean({expr})")) {
+                return Ok(());
+            }
+            pause(250);
+        }
+
+        let snippet: String = expr.chars().take(70).collect();
+        bail!("timed out waiting for: {snippet}")
+    }
+
+    pub fn go(&mut self, url: &str) -> Result<()> {
+        self.call("Page.navigate", json!({ "url": url }))?;
+        self.wait(&format!(
+            "location.href === {} && document.readyState !== 'loading'",
+            quote(url)
+        ))
+    }
+
+    pub fn text(&mut self) -> Result<String> {
+        let raw = self.eval("body")?;
+        let collapsed = raw
+            .as_str()
+            .unwrap_or("")
+            .split_whitespace()
+            .collect::<Vec<_>>()
+            .join(" ");
+        Ok(collapsed)
+    }
+
+    pub fn url(&mut self) -> Result<String> {
+        Ok(self
+            .eval("location.href")?
+            .as_str()
+            .context("could not read location.href")?
+            .to_string())
+    }
+
+    pub fn click(&mut self, el: &str) -> Result<()> {
+        self.wait(&format!("!!({el})"))?;
+        ensure!(
+            self.eval(&format!("click({el})"))? == true,
+            "element not clickable"
+        );
+        Ok(())
+    }
 }
