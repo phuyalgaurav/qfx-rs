@@ -115,6 +115,11 @@ impl Browser {
             last_layout: None,
         };
         browser.call("Network.enable", json!({}))?;
+        // force Nepal time so dates/showtimes always line up with QFX & Khalti
+        browser.call(
+            "Emulation.setTimezoneOverride",
+            json!({ "timezoneId": "Asia/Kathmandu" }),
+        )?;
         Ok(browser)
     }
 
