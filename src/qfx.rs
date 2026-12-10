@@ -40,16 +40,31 @@ fn find_available_seat(layout: &Value, seat: &str) -> Result<Option<String>> {
         return Ok(None);
     }
 
+    // QFX rows sometimes run right-to-left, so we index into the row table via sl_col_num
+    // and double check both total column count and the clickable seat icon
     let row_label = quote(seat.split_once('-').context("missing row prefix")?.0);
+    let row_width = records
+        .iter()
+        .filter(|r| r["sl_row_num"] == rec["sl_row_num"])
+        .filter_map(|r| r["sl_col_num"].as_u64())
+        .max()
+        .context("could not compute row width")?;
     let col = rec["sl_col_num"].as_u64().context("missing sl_col_num")?;
-    ensure!(col > 0, "invalid column index");
+    ensure!(col > 0 && col <= row_width, "seat column out of bounds");
+
+    let icon = quote(
+        rec["srt_online_image_url"]
+            .as_str()
+            .context("missing seat icon url")?,
+    );
 
     Ok(Some(format!(
         r#"(() => {{
   const rows = all('.seat_plan .seat_cell span').filter(e => text(e) === {row_label});
   if (rows.length !== 1) return null;
   const cells = rows[0].closest('tr').querySelector('table').rows[0].cells;
-  return cells[{col} - 1]?.querySelector('img') || null;
+  const img = cells[{col} - 1]?.querySelector('img');
+  return cells.length === {row_width} && img && getComputedStyle(img).cursor === 'pointer' && img.src.endsWith({icon}) ? img : null;
 }})()"#
     )))
 }
