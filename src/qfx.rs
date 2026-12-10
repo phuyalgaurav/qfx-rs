@@ -2,6 +2,8 @@ use crate::browser::{Browser, pause, quote};
 use crate::config::Config;
 use anyhow::{Context, Result, ensure};
 use chrono::{NaiveDate, NaiveTime};
+use regex::Regex;
+use serde_json::Value;
 
 const DATES: &str = "all('article.booking_date_n_day')";
 const TIMES: &str = "all('.show-time-flow')";
@@ -12,6 +14,44 @@ pub struct Show {
     pub date: NaiveDate,
     pub time: NaiveTime,
     pub element: String,
+}
+
+fn find_available_seat(layout: &Value, seat: &str) -> Result<Option<String>> {
+    let records = layout["Records"]
+        .as_array()
+        .context("missing Records array in seat layout")?;
+
+    let compact = seat.replace('-', "");
+    let matches: Vec<_> = records
+        .iter()
+        .filter(|r| r["sl_seat_name"] == compact)
+        .collect();
+    if matches.len() != 1 {
+        return Ok(None);
+    }
+
+    let rec = matches[0];
+    if rec["is_booking_done"] != false
+        || rec["covidBlocked"] != false
+        || rec["isVipReserved"] != false
+        || rec["srt_multi_select"] != "N"
+        || rec["srt_seat_capacity"] != 1
+    {
+        return Ok(None);
+    }
+
+    let row_label = quote(seat.split_once('-').context("missing row prefix")?.0);
+    let col = rec["sl_col_num"].as_u64().context("missing sl_col_num")?;
+    ensure!(col > 0, "invalid column index");
+
+    Ok(Some(format!(
+        r#"(() => {{
+  const rows = all('.seat_plan .seat_cell span').filter(e => text(e) === {row_label});
+  if (rows.length !== 1) return null;
+  const cells = rows[0].closest('tr').querySelector('table').rows[0].cells;
+  return cells[{col} - 1]?.querySelector('img') || null;
+}})()"#
+    )))
 }
 
 fn open_listing(browser: &mut Browser, cfg: &Config) -> Result<usize> {
@@ -65,7 +105,7 @@ fn read_showtimes(browser: &mut Browser, cfg: &Config, date_idx: usize) -> Resul
     Ok(serde_json::from_value(raw)?)
 }
 
-pub fn scan(browser: &mut Browser, cfg: &Config, _only: Option<&str>) -> Result<Option<Show>> {
+pub fn scan(browser: &mut Browser, cfg: &Config, only_id: Option<&str>) -> Result<Option<Show>> {
     browser.go(&cfg.listing())?;
     browser.wait("body.includes('Cities')")?;
     browser.click(&format!(
@@ -77,12 +117,70 @@ pub fn scan(browser: &mut Browser, cfg: &Config, _only: Option<&str>) -> Result<
     let num_dates = open_listing(browser, cfg)?;
     println!("QFX: {num_dates} dates for {}", cfg.movie);
 
+    let date_re = Regex::new(r"[A-Z][a-z]{2} [0-9]{1,2}, [0-9]{4}")?;
+
     for idx in 0..num_dates {
         if idx > 0 {
             open_listing(browser, cfg)?;
         }
         let times = read_showtimes(browser, cfg, idx)?;
-        println!("QFX day {idx}: {times:?}");
+        let mut opened_map = false;
+
+        for label in &times {
+            let time = NaiveTime::parse_from_str(label, "%I:%M %p")?;
+            if !cfg.allows(time) || times.iter().filter(|s| *s == label).count() != 1 {
+                continue;
+            }
+
+            if opened_map {
+                open_listing(browser, cfg)?;
+                read_showtimes(browser, cfg, idx)?;
+            }
+
+            let matching_slot = format!("{TIMES}.filter(e => text(e) === {})", quote(label));
+            ensure!(
+                browser.eval(&format!("{matching_slot}.length"))? == 1,
+                "ambiguous showtime button for {label}"
+            );
+            browser.click(&format!("{matching_slot}[0]"))?;
+            opened_map = true;
+
+            browser.wait("all('.seat_plan img').length > 0")?;
+            let body = browser.text()?;
+            let date_str = date_re
+                .find(&body)
+                .context("could not find show date on seat map")?
+                .as_str();
+            let date = NaiveDate::parse_from_str(date_str, "%b %e, %Y")?;
+
+            ensure!(
+                body.contains(label) && body.contains(&cfg.movie),
+                "show details changed after opening seat map"
+            );
+            if !cfg.date_ok(date) {
+                continue;
+            }
+
+            let (schedule_id, layout) = browser.layout()?;
+            if only_id.is_some_and(|want| want != schedule_id) {
+                continue;
+            }
+
+            if let Some(element) = find_available_seat(&layout, &cfg.seat)?
+                && browser.eval(&format!("!!{element}"))? == true
+            {
+                println!(
+                    "QFX: {} {} {} {} available ({schedule_id})",
+                    cfg.cinema, date, time, cfg.seat
+                );
+                return Ok(Some(Show {
+                    id: schedule_id,
+                    date,
+                    time,
+                    element,
+                }));
+            }
+        }
     }
 
     Ok(None)
