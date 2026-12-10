@@ -200,3 +200,26 @@ pub fn scan(browser: &mut Browser, cfg: &Config, only_id: Option<&str>) -> Resul
 
     Ok(None)
 }
+
+#[test]
+fn reversed_row() {
+    let mut layout = serde_json::json!({
+        "Records": [{
+            "sl_seat_name": "J8",
+            "sl_col_num": 7,
+            "sl_row_num": 10,
+            "srt_online_image_url": "free.png",
+            "srt_multi_select": "N",
+            "srt_seat_capacity": 1,
+            "is_booking_done": false,
+            "isVipReserved": false,
+            "covidBlocked": false
+        }]
+    });
+
+    let js = find_available_seat(&layout, "J-8").unwrap().unwrap();
+    assert!(js.contains("cells[7 - 1]"));
+
+    layout["Records"][0]["is_booking_done"] = true.into();
+    assert!(find_available_seat(&layout, "J-8").unwrap().is_none());
+}
