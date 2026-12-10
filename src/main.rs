@@ -1,6 +1,9 @@
+mod browser;
 mod config;
+mod qfx;
 
 use anyhow::Result;
+use browser::Browser;
 use clap::{Parser, ValueEnum};
 use config::Config;
 use std::path::PathBuf;
@@ -9,6 +12,8 @@ use std::path::PathBuf;
 enum Action {
     /// Validate config without launching Chrome
     Validate,
+    /// Read live availability without clicking seats or writing state
+    Check,
 }
 
 #[derive(Parser)]
@@ -24,6 +29,14 @@ struct Args {
     state: PathBuf,
 }
 
+fn check_qfx(cfg: &Config) -> Result<()> {
+    let mut browser = Browser::start(cfg)?;
+    if qfx::scan(&mut browser, cfg, None)?.is_none() {
+        println!("No matching QFX seat");
+    }
+    Ok(())
+}
+
 fn main() -> Result<()> {
     let args = Args::parse();
     let cfg = Config::load(&args.config)?;
@@ -31,6 +44,9 @@ fn main() -> Result<()> {
     match args.action {
         Action::Validate => {
             println!("Config OK ({})", cfg.campaign);
+        }
+        Action::Check => {
+            check_qfx(&cfg)?;
         }
     }
 
