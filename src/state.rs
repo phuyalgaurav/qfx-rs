@@ -36,4 +36,29 @@ impl State {
         f.sync_all()?;
         Ok(())
     }
+
+    pub fn store(&self, key: &str, value: &str) -> Result<()> {
+        // atomic rename via tempfile so a crash mid-write doesn't leave partial files
+        let mut tmp = tempfile::NamedTempFile::new_in(&self.0)?;
+        tmp.write_all(value.as_bytes())?;
+        tmp.persist(self.0.join(key))?;
+        Ok(())
+    }
+}
+
+#[test]
+fn durable_limits() {
+    let tmp = tempfile::tempdir().unwrap();
+    let state = State::new(tmp.path(), "test-run").unwrap();
+    state.claim(1, 2, "abc").unwrap();
+
+    // reopen from disk to make sure limits survive restarts
+    let state = State::new(tmp.path(), "test-run").unwrap();
+    assert!(state.claim(1, 2, "abc").is_err());
+    assert!(state.claim(2, 1, "abc").is_err());
+    assert!(state.claim(2, 2, "other").is_err());
+
+    state.claim(2, 2, "abc").unwrap();
+    assert!(state.claim(2, 2, "abc").is_err());
+    assert!(state.claim(3, 3, "abc").is_err());
 }
