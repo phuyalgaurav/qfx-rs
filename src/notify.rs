@@ -1,8 +1,37 @@
 use crate::config::Config;
-use anyhow::Result;
+use anyhow::{Context, Result, ensure};
+use serde_json::json;
+use std::fs;
 use std::process::Command;
+use std::time::Duration;
 
-pub fn send(cfg: &Config, summary: &str, _link: Option<&str>) -> Result<()> {
+fn http_agent() -> ureq::Agent {
+    ureq::Agent::config_builder()
+        .timeout_global(Some(Duration::from_secs(15)))
+        .max_redirects(0)
+        .build()
+        .into()
+}
+
+pub fn hook(cfg: &Config) -> Result<Option<String>> {
+    // env var wins over webhook_file
+    let raw = if let Ok(val) = std::env::var("QFX_DISCORD_WEBHOOK") {
+        val
+    } else if let Some(path) = &cfg.webhook_file {
+        fs::read_to_string(path).context("could not read webhook_file")?
+    } else {
+        return Ok(None);
+    };
+
+    let url = raw.trim();
+    ensure!(
+        regex::Regex::new(r"^https://discord\.com/api/webhooks/\d+/[a-zA-Z0-9_-]+$")?.is_match(url),
+        "invalid Discord webhook URL"
+    );
+    Ok(Some(url.to_owned()))
+}
+
+pub fn send(cfg: &Config, summary: &str, link: Option<&str>) -> Result<()> {
     println!("{summary}");
 
     if cfg.desktop && cfg!(target_os = "macos") {
@@ -17,6 +46,34 @@ pub fn send(cfg: &Config, summary: &str, _link: Option<&str>) -> Result<()> {
                 summary,
             ])
             .output();
+    }
+
+    if let Some(url) = hook(cfg)? {
+        let content = match link {
+            Some(href) => format!("{summary}\n[Open checkout](<{href}>)"),
+            None => summary.to_owned(),
+        };
+
+        // flags: 4 suppresses link embeds so Discord doesn't try to unfurl the checkout link
+        let payload = json!({
+            "content": content,
+            "allowed_mentions": { "parse": [] },
+            "flags": 4,
+        });
+        let mut resp = http_agent()
+            .post(format!("{url}?wait=true"))
+            .send_json(payload)
+            .map_err(|_| anyhow::anyhow!("Discord webhook request failed"))?;
+
+        let receipt: serde_json::Value = resp
+            .body_mut()
+            .read_json()
+            .map_err(|_| anyhow::anyhow!("could not parse Discord response"))?;
+        ensure!(
+            receipt["id"].is_string() && receipt["content"] == content,
+            "Discord did not confirm message delivery"
+        );
+        println!("Discord confirmed delivery");
     }
 
     Ok(())
