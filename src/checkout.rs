@@ -1,7 +1,7 @@
 use crate::browser::{Browser, quote};
 use crate::config::Config;
 use crate::qfx::Show;
-use anyhow::{Result, ensure};
+use anyhow::{Result, bail, ensure};
 use regex::Regex;
 
 #[derive(Debug, PartialEq)]
@@ -63,13 +63,47 @@ pub fn status(body: &str) -> Status {
     Status::Unknown
 }
 
+fn is_payment_url(url: &str) -> bool {
+    Regex::new(r"^https://(?:www\.)?qfxcinemas\.com/payment/\d+/\d+/?$")
+        .unwrap()
+        .is_match(url)
+}
+
+fn validate(body: &str, url: &str, cfg: &Config, show: &Show) -> Result<u32> {
+    let compact_seat = cfg.seat.replace('-', "");
+    let seat_re = Regex::new(&format!(r"(?i)\(x1 seats?\).*?\b{compact_seat}\b"))?;
+
+    let date_padded = show.date.format("%b %d, %Y").to_string();
+    let date_unpadded = show.date.format("%b %-d, %Y").to_string();
+    let show_time = show.time.format("%I:%M %p").to_string();
+
+    ensure!(
+        is_payment_url(url)
+            && body.contains(&cfg.movie)
+            && body.to_lowercase().contains(&cfg.cinema.to_lowercase())
+            && (body.contains(&date_padded) || body.contains(&date_unpadded))
+            && body.contains(&show_time)
+            && seat_re.is_match(body)
+            && body.contains("Guest Checkout")
+            && body.contains("Sign In"),
+        "checkout page did not match expected show/seat"
+    );
+
+    match status(body) {
+        Status::Active(secs) if secs > 0 => Ok(secs),
+        _ => bail!("checkout page has no active countdown timer"),
+    }
+}
+
 pub fn begin(browser: &mut Browser, cfg: &Config, show: &Show) -> Result<String> {
     ensure!(
         browser.url()? == cfg.listing() && cfg.accept_terms,
         "must be on the QFX booking page with accept_terms enabled"
     );
     to_payment(browser, cfg, show)?;
-    browser.url()
+    let url = browser.url()?;
+    validate(&browser.text()?, &url, cfg, show)?;
+    Ok(url)
 }
 
 fn to_payment(browser: &mut Browser, cfg: &Config, show: &Show) -> Result<()> {
