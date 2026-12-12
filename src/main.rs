@@ -1,12 +1,19 @@
 mod browser;
+mod checkout;
 mod config;
+mod notify;
 mod qfx;
+mod state;
 
-use anyhow::Result;
+use anyhow::{Result, ensure};
 use browser::Browser;
 use clap::{Parser, ValueEnum};
-use config::Config;
+use config::{Config, Mode};
+use state::State;
+use std::fs;
 use std::path::PathBuf;
+use std::thread::sleep;
+use std::time::Duration;
 
 #[derive(ValueEnum, Clone, Copy, PartialEq)]
 enum Action {
@@ -14,6 +21,12 @@ enum Action {
     Validate,
     /// Read live availability without clicking seats or writing state
     Check,
+    /// Run one pass and monitor any new checkout
+    Once,
+    /// Keep polling on the configured interval
+    Watch,
+    /// Print the last saved checkout URL (may be expired)
+    Link,
 }
 
 #[derive(Parser)]
@@ -29,26 +42,94 @@ struct Args {
     state: PathBuf,
 }
 
-fn check_qfx(cfg: &Config) -> Result<()> {
-    let mut browser = Browser::start(cfg)?;
-    if qfx::scan(&mut browser, cfg, None)?.is_none() {
-        println!("No matching QFX seat");
+fn run_qfx(cfg: &Config, state: &State, read_only: bool) -> Result<()> {
+    if !read_only && (state.seen("attempt-1") || state.seen("qfx-alert")) {
+        return Ok(());
     }
+
+    let mut browser = Browser::start(cfg)?;
+    let Some(show) = qfx::scan(&mut browser, cfg, None)? else {
+        println!("No matching QFX seat");
+        return Ok(());
+    };
+
+    if read_only {
+        return Ok(());
+    }
+
+    if cfg.mode == Mode::Alert {
+        let msg = format!(
+            "{} | {} | {} {} | {} available (no hold). <{}>",
+            cfg.movie,
+            cfg.cinema,
+            show.date,
+            show.time,
+            cfg.seat,
+            cfg.listing()
+        );
+        notify::send(cfg, &msg, None)?;
+        return state.store("qfx-alert", &show.id);
+    }
+
+    state.claim(1, cfg.max_attempts, &show.id)?;
+    let url = checkout::begin(&mut browser, cfg, &show)?;
+    checkout::announce(cfg, state, &show, &url)?;
+    let status = checkout::monitor(&mut browser, cfg, &url)?;
+    println!("Attempt 1: {status:?}");
     Ok(())
 }
 
 fn main() -> Result<()> {
     let args = Args::parse();
     let cfg = Config::load(&args.config)?;
+    let campaign_dir = args.state.join(&cfg.campaign);
 
     match args.action {
+        Action::Link => {
+            println!("{}", fs::read_to_string(campaign_dir.join("checkout.url"))?);
+            return Ok(());
+        }
         Action::Validate => {
-            println!("Config OK ({})", cfg.campaign);
+            println!(
+                "Config OK | Discord configured: {}",
+                notify::hook(&cfg)?.is_some()
+            );
+            return Ok(());
         }
         Action::Check => {
-            check_qfx(&cfg)?;
+            return run_qfx(&cfg, &State(campaign_dir), true);
         }
+        Action::Once | Action::Watch => {}
     }
 
-    Ok(())
+    // verify webhook syntax before entering the loop
+    notify::hook(&cfg)?;
+
+    let state = State::new(&args.state, &cfg.campaign)?;
+    let lock = fs::File::options()
+        .create(true)
+        .truncate(false)
+        .read(true)
+        .write(true)
+        .open(state.0.join("running.lock"))?;
+    lock.try_lock()?;
+
+    loop {
+        // reload config every pass so interval/time tweaks take effect without restarting
+        let current = Config::load(&args.config)?;
+        ensure!(
+            current.campaign == cfg.campaign,
+            "campaign changed; restart the watcher"
+        );
+
+        println!("{} | {}", chrono::Utc::now(), current.movie);
+        let res = run_qfx(&current, &state, false);
+        if args.action == Action::Once {
+            return res;
+        }
+        if let Err(err) = res {
+            eprintln!("qfx: {err:#}");
+        }
+        sleep(Duration::from_secs(current.interval_secs));
+    }
 }
