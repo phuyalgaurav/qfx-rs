@@ -1,8 +1,11 @@
-use crate::browser::{Browser, quote};
+use crate::browser::{Browser, pause, quote};
+use crate::notify;
+use crate::state::State;
 use crate::config::Config;
 use crate::qfx::Show;
 use anyhow::{Result, bail, ensure};
 use regex::Regex;
+use std::time::Instant;
 
 #[derive(Debug, PartialEq)]
 pub enum Status {
@@ -144,6 +147,52 @@ fn to_payment(browser: &mut Browser, cfg: &Config, show: &Show) -> Result<()> {
         "location.pathname.startsWith('/payment/') && body.includes('Guest Checkout') && body.includes('Time Remaining')",
     )?;
     Ok(())
+}
+
+pub fn monitor(browser: &mut Browser, cfg: &Config, url: &str) -> Result<Status> {
+    let started = Instant::now();
+    let max_wait = cfg.retry_window_secs.max(900);
+    let mut thresholds = cfg.warnings.clone();
+
+    while started.elapsed().as_secs() <= max_wait {
+        pause(1500);
+        if browser.url()? != url {
+            return Ok(Status::Unknown);
+        }
+
+        let current = status(&browser.text()?);
+        match current {
+            Status::Active(remaining) => {
+                if thresholds.iter().any(|&t| remaining <= t) {
+                    thresholds.retain(|&t| t <= remaining);
+                    let note = format!("{} - {} - {remaining}s left", cfg.movie, cfg.seat);
+                    if let Err(err) = notify::send(cfg, &note, None) {
+                        eprintln!("{err}");
+                    }
+                }
+            }
+            Status::Paid | Status::Expired => return Ok(current),
+            Status::Unknown => {}
+        }
+    }
+
+    Ok(Status::Unknown)
+}
+
+pub fn announce(cfg: &Config, state: &State, show: &Show, url: &str) -> Result<()> {
+    state.store("checkout.url", url)?;
+    let msg = format!(
+        "{} | {} | {} {} NPT | {} - payment required",
+        cfg.movie, cfg.cinema, show.date, show.time, cfg.seat
+    );
+
+    if !cfg.headless {
+        println!("Continue payment in Chrome.");
+    } else if cfg.desktop && cfg!(target_os = "macos") {
+        let _ = std::process::Command::new("open").arg(url).status();
+    }
+
+    notify::send(cfg, &msg, Some(url))
 }
 
 #[cfg(test)]
