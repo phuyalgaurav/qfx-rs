@@ -13,7 +13,7 @@ use state::State;
 use std::fs;
 use std::path::PathBuf;
 use std::thread::sleep;
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
 #[derive(ValueEnum, Clone, Copy, PartialEq)]
 enum Action {
@@ -48,7 +48,7 @@ fn run_qfx(cfg: &Config, state: &State, read_only: bool) -> Result<()> {
     }
 
     let mut browser = Browser::start(cfg)?;
-    let Some(show) = qfx::scan(&mut browser, cfg, None)? else {
+    let Some(mut show) = qfx::scan(&mut browser, cfg, None)? else {
         println!("No matching QFX seat");
         return Ok(());
     };
@@ -71,11 +71,57 @@ fn run_qfx(cfg: &Config, state: &State, read_only: bool) -> Result<()> {
         return state.store("qfx-alert", &show.id);
     }
 
-    state.claim(1, cfg.max_attempts, &show.id)?;
-    let url = checkout::begin(&mut browser, cfg, &show)?;
-    checkout::announce(cfg, state, &show, &url)?;
-    let status = checkout::monitor(&mut browser, cfg, &url)?;
-    println!("Attempt 1: {status:?}");
+    let mut last_url = String::new();
+    for attempt_num in 1..=cfg.max_attempts {
+        state.claim(attempt_num, cfg.max_attempts, &show.id)?;
+        let started = Instant::now();
+        let url = checkout::begin(&mut browser, cfg, &show)?;
+        ensure!(last_url != url, "checkout URL did not change on retry");
+
+        checkout::announce(cfg, state, &show, &url)?;
+        let status = checkout::monitor(&mut browser, cfg, &url)?;
+        println!("Attempt {attempt_num}: {status:?}");
+
+        // only retry when the hold explicitly expires and we have attempts left
+        if status != checkout::Status::Expired || attempt_num == cfg.max_attempts {
+            break;
+        }
+
+        let cooldown = Duration::from_secs(cfg.retry_after_secs);
+        sleep(cooldown.saturating_sub(started.elapsed()));
+
+        // only re-enter checkout for the exact same show after confirming availability in a fresh browser
+        let window = Duration::from_secs(cfg.retry_window_secs);
+        loop {
+            if started.elapsed() > window {
+                return Ok(());
+            }
+
+            let mut probe = Browser::start(cfg)?;
+            if let Some(next_show) = qfx::scan(&mut probe, cfg, Some(&show.id))? {
+                ensure!(
+                    next_show.date == show.date && next_show.time == show.time,
+                    "screening date/time changed"
+                );
+                if started.elapsed() > window
+                    || browser.url()? != url
+                    || checkout::status(&browser.text()?) != checkout::Status::Expired
+                {
+                    return Ok(());
+                }
+
+                browser = probe;
+                show = next_show;
+                last_url = url;
+                break;
+            }
+
+            drop(probe);
+            let remaining = window.saturating_sub(started.elapsed());
+            sleep(Duration::from_secs(60).min(remaining));
+        }
+    }
+
     Ok(())
 }
 
