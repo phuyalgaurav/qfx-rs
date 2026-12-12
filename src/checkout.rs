@@ -164,7 +164,8 @@ pub fn monitor(browser: &mut Browser, cfg: &Config, url: &str) -> Result<Status>
         match current {
             Status::Active(remaining) => {
                 if thresholds.iter().any(|&t| remaining <= t) {
-                    thresholds.retain(|&t| t <= remaining);
+                    // drop any thresholds we've already crossed so we don't spam the same warning
+                    thresholds.retain(|&t| t < remaining);
                     let note = format!("{} - {} - {remaining}s left", cfg.movie, cfg.seat);
                     if let Err(err) = notify::send(cfg, &note, None) {
                         eprintln!("{err}");
