@@ -145,3 +145,48 @@ fn to_payment(browser: &mut Browser, cfg: &Config, show: &Show) -> Result<()> {
     )?;
     Ok(())
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn timer() {
+        let cases = [
+            ("Time Remaining: 08:03", Status::Active(483)),
+            ("Time left 06:00 PM", Status::Unknown),
+            ("Your session has expired Try again", Status::Expired),
+            ("Booking confirmed", Status::Paid),
+            ("Expired", Status::Unknown),
+        ];
+        for (text, want) in cases {
+            assert_eq!(status(text), want);
+        }
+    }
+
+    #[test]
+    fn validate_checkout() {
+        let cfg = crate::config::example();
+        let show = Show {
+            id: "1".into(),
+            date: "2026-12-18".parse().unwrap(),
+            time: "18:00:00".parse().unwrap(),
+            element: String::new(),
+        };
+
+        let body = "Avengers: Doomsday Dec 18, 2026 06:00 PM Labim Mall (x1 Seats) Platinum J8 Guest Checkout Sign In Time Remaining: 07:45";
+        let url = "https://www.qfxcinemas.com/payment/123/2";
+        assert_eq!(validate(body, url, &cfg, &show).unwrap(), 465);
+
+        for bad_body in [
+            body.replace("J8", "J80"),
+            body.replace("Labim", "Other"),
+            body.replace("07:45", "00:00"),
+            format!("{body} Your session has expired"),
+        ] {
+            assert!(validate(&bad_body, url, &cfg, &show).is_err());
+        }
+
+        assert!(validate(body, "https://example.org/payment/123/2", &cfg, &show).is_err());
+    }
+}
