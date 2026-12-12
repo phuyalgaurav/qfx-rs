@@ -122,12 +122,18 @@ fn read_showtimes(browser: &mut Browser, cfg: &Config, date_idx: usize) -> Resul
 
 pub fn scan(browser: &mut Browser, cfg: &Config, only_id: Option<&str>) -> Result<Option<Show>> {
     browser.go(&cfg.listing())?;
-    browser.wait("body.includes('Cities')")?;
-    browser.click(&format!(
-        "all('*').filter(e => text(e) === {}).at(-1)",
+    // sometimes the city is already preselected and the city picker modal never opens
+    browser.wait(&format!(
+        "body.includes('Cities') || body.trimStart().startsWith({})",
         quote(&cfg.city)
     ))?;
-    pause(2200);
+    if browser.eval("body.includes('Cities')")? == true {
+        browser.click(&format!(
+            "all('*').filter(e => text(e) === {}).at(-1)",
+            quote(&cfg.city)
+        ))?;
+        pause(2200);
+    }
 
     let num_dates = open_listing(browser, cfg)?;
     println!("QFX: {num_dates} dates for {}", cfg.movie);
