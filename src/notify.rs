@@ -78,3 +78,23 @@ pub fn send(cfg: &Config, summary: &str, link: Option<&str>) -> Result<()> {
 
     Ok(())
 }
+
+pub fn verify(cfg: &Config) -> Result<()> {
+    let Some(url) = hook(cfg)? else {
+        println!("Discord disabled");
+        return Ok(());
+    };
+
+    let mut resp = http_agent()
+        .get(&url)
+        .call()
+        .map_err(|_| anyhow::anyhow!("could not reach Discord webhook"))?;
+    let meta: serde_json::Value = resp
+        .body_mut()
+        .read_json()
+        .map_err(|_| anyhow::anyhow!("unexpected Discord webhook response"))?;
+    ensure!(meta["id"].is_string(), "Discord did not recognize webhook");
+
+    println!("Discord webhook looks good (no message sent)");
+    Ok(())
+}

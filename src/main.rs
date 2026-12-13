@@ -20,6 +20,8 @@ use std::time::{Duration, Instant};
 enum Action {
     /// Validate config without launching Chrome
     Validate,
+    /// Check Chrome startup and Discord webhook reachability without posting
+    Doctor,
     /// Read live availability without clicking seats or writing state
     Check,
     /// Run one pass and monitor any new checkout
@@ -189,6 +191,12 @@ fn main() -> Result<()> {
         Action::Link => {
             println!("{}", fs::read_to_string(campaign_dir.join("checkout.url"))?);
             return Ok(());
+        }
+        Action::Doctor => {
+            let mut browser = Browser::start(&cfg)?;
+            ensure!(browser.eval("1 + 1")? == 2, "Chrome eval check failed");
+            println!("Chrome OK");
+            return notify::verify(&cfg);
         }
         Action::Validate => {
             println!(
