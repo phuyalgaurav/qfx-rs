@@ -1,0 +1,56 @@
+#!/bin/sh
+# Installs a macOS LaunchAgent pointing at this repo. Don't move the directory after installing.
+set -eu
+
+cd "$(dirname "$0")/.."
+label="local.qfx.rust"
+domain="gui/$(id -u)"
+plist="$HOME/Library/LaunchAgents/$label.plist"
+
+case "${1:-status}" in
+  install)
+    ./target/release/seatwatch validate
+    mkdir -p "$HOME/Library/LaunchAgents" .state
+    chmod 700 .state
+    umask 077
+
+    tmp=$(mktemp)
+    trap 'unlink "$tmp"' EXIT
+
+    /usr/bin/plutil -create xml1 "$tmp"
+    setkey() { /usr/bin/plutil -insert "$1" "$2" "$3" "$tmp"; }
+
+    setkey Label -string "$label"
+    setkey WorkingDirectory -string "$PWD"
+    setkey ProgramArguments -json '[]'
+    setkey ProgramArguments.0 -string "$PWD/target/release/seatwatch"
+    setkey ProgramArguments.1 -string watch
+    setkey StandardOutPath -string "$PWD/.state/watch.log"
+    setkey StandardErrorPath -string "$PWD/.state/errors.log"
+    setkey RunAtLoad -bool true
+    setkey KeepAlive -bool true
+    setkey ThrottleInterval -integer 60
+
+    /usr/bin/plutil -lint "$tmp"
+    if launchctl print "$domain/$label" >/dev/null 2>&1; then
+      launchctl bootout "$domain/$label"
+    fi
+    install -m 600 "$tmp" "$plist"
+    launchctl bootstrap "$domain" "$plist"
+    ;;
+  remove)
+    if launchctl print "$domain/$label" >/dev/null 2>&1; then
+      launchctl bootout "$domain/$label"
+    fi
+    if [ -f "$plist" ]; then
+      unlink "$plist"
+    fi
+    ;;
+  status)
+    launchctl print "$domain/$label"
+    ;;
+  *)
+    echo "usage: scripts/mac-service install | status | remove" >&2
+    exit 2
+    ;;
+esac
