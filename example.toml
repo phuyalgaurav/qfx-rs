@@ -1,3 +1,4 @@
+# Copy this to config.toml and pick a new campaign name for each booking.
 campaign = "doomsday-labim"
 movie = "Avengers: Doomsday"
 movie_id = 723
@@ -7,21 +8,21 @@ cinema = "Labim Mall"
 seat = "J-8"
 start = "18:00"
 end = "19:00"
-dates = []
+dates = [] # YYYY-MM-DD, leave empty for any listed date
 interval_secs = 120
 timeout_secs = 60
 max_attempts = 2
 retry_after_secs = 480
 retry_window_secs = 900
 warnings = [120, 30]
-mode = "alert"
+mode = "alert" # "alert" or "checkout"
 accept_terms = false
 desktop = true
 headless = true
 # chrome = "/path/to/chrome"
 # webhook_file = "/absolute/path/to/discord"
 
-# Remove [khalti] if you only want to watch QFX directly
+# Omit [khalti] if you only want to watch QFX directly.
 [khalti]
 theatre = "etvSk5xJN9kdkTWBUpyDGU"
 name = "QFX Labim"
