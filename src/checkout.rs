@@ -240,3 +240,65 @@ mod tests {
         assert!(validate(body, "https://example.org/payment/123/2", &cfg, &show).is_err());
     }
 }
+
+#[test]
+#[ignore = "requires local Chrome"]
+fn guest_flow_in_chrome() {
+    use std::io::{Read, Write};
+    use std::net::TcpListener;
+
+    let listener = TcpListener::bind("127.0.0.1:0").unwrap();
+    let addr = format!("http://{}/", listener.local_addr().unwrap());
+
+    let fixture = std::thread::spawn(move || {
+        let (mut conn, _) = listener.accept().unwrap();
+        let mut buf = [0; 4096];
+        conn.read_exact(&mut buf[..4]).unwrap();
+
+        let html = r#"<!doctype html><link rel="icon" href="data:,">
+Avengers: Doomsday
+<button id="seat" onclick="chosen.textContent='J-8'">8</button>
+<p class="selected_saet_name" id="chosen"></p>
+<button onclick="summary.hidden=false">Buy Now</button>
+<div id="summary" hidden>J8
+  <label><input type="checkbox" onchange="go.disabled=!this.checked">I agree to the terms and conditions</label>
+  <button id="go" disabled onclick="history.pushState({},'','/fnb/1');skip.hidden=false">Confirm</button>
+</div>
+<button hidden id="skip" onclick="history.pushState({},'','/payment/123/2');pay.hidden=false">Skip to checkout ?</button>
+<div id="pay" hidden>Labim Mall Dec 18, 2026 06:00 PM (x1 Seats) Platinum J8 Guest Checkout Sign In Time Remaining: 04:21</div>"#;
+
+        let _ = conn.read(&mut buf).unwrap();
+        write!(
+            conn,
+            "HTTP/1.1 200 OK\r\nContent-Type: text/html\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{}",
+            html.len(),
+            html
+        )
+        .unwrap();
+    });
+
+    let mut cfg = crate::config::example();
+    cfg.timeout_secs = 7;
+
+    let mut browser = Browser::start(&cfg).unwrap();
+    browser.go(&addr).unwrap();
+
+    let show = Show {
+        id: "1".into(),
+        date: "2026-12-18".parse().unwrap(),
+        time: "18:00:00".parse().unwrap(),
+        element: "document.querySelector('#seat')".into(),
+    };
+
+    to_payment(&mut browser, &cfg, &show).unwrap();
+    fixture.join().unwrap();
+
+    let secs = validate(
+        &browser.text().unwrap(),
+        "https://www.qfxcinemas.com/payment/123/2",
+        &cfg,
+        &show,
+    )
+    .unwrap();
+    assert_eq!(secs, 261);
+}
