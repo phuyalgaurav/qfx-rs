@@ -89,8 +89,10 @@
       background: var(--surface);
       color: var(--ink);
       cursor: pointer;
+      transition: background 0.12s ease, border-color 0.12s ease, transform 0.08s ease;
     }
     button:hover:not(:disabled) { background: var(--surface-muted); border-color: #9ca3af; }
+    button:active:not(:disabled) { transform: scale(0.98); }
     button:disabled { opacity: 0.5; cursor: not-allowed; }
     button.primary { background: var(--primary); border-color: var(--primary); color: #fff; }
     button.primary:hover:not(:disabled) { background: var(--primary-hover); }
@@ -98,13 +100,13 @@
     button.danger:hover:not(:disabled) { background: #b01824; }
     button.sm { padding: 4px 9px; font-size: 12px; }
 
-    /* Main grid */
+    /* Layout */
     main {
       max-width: 1280px;
       margin: 0 auto;
       padding: 18px 20px 32px;
       display: grid;
-      grid-template-columns: minmax(0, 1fr) minmax(0, 1.08fr);
+      grid-template-columns: minmax(0, 1.02fr) minmax(0, 1.05fr);
       gap: 16px;
       align-items: start;
     }
@@ -128,14 +130,9 @@
     }
     .box-head h2 { margin: 0; font-size: 14px; font-weight: 600; }
     .sub { font-size: 12px; color: var(--ink-3); }
+    .section-lbl { font-size: 11.5px; font-weight: 600; color: var(--ink-2); margin-bottom: 6px; display: flex; justify-content: space-between; align-items: center; }
 
-    /* Inputs */
-    .row-2 { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
-    .row-3 { display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 10px; }
-    @media (max-width: 560px) { .row-2, .row-3 { grid-template-columns: 1fr; } }
-
-    label.field { display: flex; flex-direction: column; gap: 4px; font-size: 12px; color: var(--ink-2); }
-    input[type="text"], input[type="number"], input[type="time"], input[type="date"], select {
+    input[type="text"], input[type="number"], input[type="time"] {
       width: 100%;
       padding: 6px 9px;
       border-radius: 6px;
@@ -145,18 +142,18 @@
       font-size: 13px;
       font-family: var(--font);
     }
-    input:focus, select:focus { outline: 2px solid #18181b; outline-offset: -1px; border-color: #18181b; }
+    input:focus { outline: 2px solid #18181b; outline-offset: -1px; border-color: #18181b; }
 
     .check {
       display: inline-flex;
       align-items: center;
-      gap: 7px;
-      font-size: 12.5px;
-      color: var(--ink);
+      gap: 6px;
+      font-size: 12px;
+      color: var(--ink-2);
       cursor: pointer;
       user-select: none;
     }
-    .check input { margin: 0; width: 15px; height: 15px; accent-color: var(--primary); }
+    .check input { margin: 0; width: 14px; height: 14px; accent-color: var(--primary); }
 
     /* Segmented tabs */
     .seg {
@@ -193,9 +190,9 @@
     }
     .movie-list {
       display: grid;
-      grid-template-columns: repeat(auto-fill, minmax(210px, 1fr));
+      grid-template-columns: repeat(auto-fill, minmax(205px, 1fr));
       gap: 8px;
-      max-height: 290px;
+      max-height: 270px;
       overflow-y: auto;
       padding: 2px;
     }
@@ -238,7 +235,7 @@
 
     .notice {
       margin-top: 10px;
-      padding: 9px 11px;
+      padding: 8px 11px;
       border-radius: 6px;
       border: 1px solid var(--amber-border);
       background: var(--amber-bg);
@@ -248,11 +245,11 @@
     }
     .notice.show { display: block; }
 
-    /* Chips */
+    /* Tactile chips & cards */
     .chips { display: flex; flex-wrap: wrap; gap: 6px; }
     .chip {
-      padding: 4px 9px;
-      border-radius: 5px;
+      padding: 5px 10px;
+      border-radius: 6px;
       border: 1px solid var(--border-strong);
       background: var(--surface);
       color: var(--ink-2);
@@ -260,8 +257,8 @@
       cursor: pointer;
     }
     .chip:hover { background: var(--surface-muted); color: var(--ink); }
-    .chip.active { background: var(--primary); border-color: var(--primary); color: #fff; }
-    .chip.time { font-family: var(--mono); font-size: 12px; padding: 5px 10px; }
+    .chip.active { background: var(--primary); border-color: var(--primary); color: #fff; font-weight: 600; }
+    .chip.time { font-family: var(--mono); font-size: 12px; padding: 6px 11px; }
     .chip.seat-pill {
       font-family: var(--mono);
       font-weight: 600;
@@ -270,13 +267,100 @@
       color: var(--red);
     }
 
+    /* Date strip */
+    .date-strip {
+      display: grid;
+      grid-template-columns: repeat(auto-fill, minmax(74px, 1fr));
+      gap: 6px;
+    }
+    .day-card {
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      padding: 7px 6px;
+      border-radius: 7px;
+      border: 1px solid var(--border-strong);
+      background: var(--surface);
+      cursor: pointer;
+      line-height: 1.25;
+    }
+    .day-card:hover { background: var(--surface-muted); }
+    .day-card.active { background: var(--primary); border-color: var(--primary); color: #fff; }
+    .day-card .dow { font-size: 10.5px; text-transform: uppercase; letter-spacing: 0.4px; opacity: 0.72; }
+    .day-card .dom { font-size: 13px; font-weight: 700; margin-top: 1px; }
+
+    /* Time slot cards */
+    .slot-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fill, minmax(112px, 1fr));
+      gap: 6px;
+    }
+    .slot-card {
+      padding: 7px 9px;
+      border-radius: 7px;
+      border: 1px solid var(--border-strong);
+      background: var(--surface);
+      text-align: left;
+      cursor: pointer;
+    }
+    .slot-card:hover { background: var(--surface-muted); }
+    .slot-card.active { background: var(--primary); border-color: var(--primary); color: #fff; }
+    .slot-card strong { display: block; font-size: 12px; }
+    .slot-card span { font-size: 11px; font-family: var(--mono); opacity: 0.72; }
+
+    .time-fine {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      margin-top: 8px;
+    }
+    .time-fine input { width: 118px; font-family: var(--mono); }
+
+    /* Budget slider */
+    .budget-row {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      margin-top: 6px;
+    }
+    input[type="range"] {
+      flex: 1;
+      accent-color: var(--primary);
+      cursor: pointer;
+    }
+    .budget-readout {
+      min-width: 92px;
+      text-align: right;
+      font-family: var(--mono);
+      font-size: 12.5px;
+      font-weight: 600;
+      color: var(--ink);
+    }
+
+    /* Ticket stub summary */
+    .ticket {
+      border: 1px solid var(--border);
+      background: var(--surface-muted);
+      border-radius: 7px;
+      padding: 10px 12px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      margin-bottom: 12px;
+      flex-wrap: wrap;
+    }
+    .ticket-main { font-size: 12.5px; color: var(--ink); }
+    .ticket-main strong { font-weight: 700; }
+    .ticket-meta { font-size: 11.5px; color: var(--ink-3); font-family: var(--mono); margin-top: 2px; }
+
     /* Seat map */
     .seat-bar {
       display: flex;
       align-items: center;
       justify-content: space-between;
-      gap: 10px;
-      margin-bottom: 10px;
+      gap: 8px;
+      margin-bottom: 8px;
       flex-wrap: wrap;
     }
     .seat-stage {
@@ -285,6 +369,7 @@
       border-radius: 7px;
       padding: 14px 10px 12px;
       overflow-x: auto;
+      user-select: none;
     }
     .screen {
       width: 68%;
@@ -374,21 +459,6 @@
     .sw.vp { background: #fef3c7; border-color: #fcd34d; }
     .sw.ob { background: #f3f4f6; border-color: #94a3b8; border-style: dashed; }
 
-    /* Advanced drawer */
-    details {
-      margin-top: 12px;
-      border-top: 1px solid var(--border);
-      padding-top: 10px;
-    }
-    summary {
-      cursor: pointer;
-      font-size: 12.5px;
-      font-weight: 500;
-      color: var(--ink-2);
-      user-select: none;
-    }
-    .adv-body { margin-top: 10px; display: flex; flex-direction: column; gap: 10px; }
-
     /* Console */
     .log {
       background: #111827;
@@ -397,14 +467,14 @@
       padding: 10px 12px;
       font-family: var(--mono);
       font-size: 11.5px;
-      height: 170px;
+      height: 155px;
       overflow-y: auto;
       white-space: pre-wrap;
       word-break: break-word;
     }
 
-    .gap { height: 10px; }
-    hr { border: 0; border-top: 1px solid var(--border); margin: 12px 0; }
+    hr { border: 0; border-top: 1px solid var(--border); margin: 13px 0; }
+    .row-2 { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
 
     .toast {
       position: fixed;
@@ -431,35 +501,35 @@
     <div class="bar">
       <div class="bar-left">
         <h1>seatwatch</h1>
-        <code id="cfg-path">config.toml</code>
+        <code id="cfg-path">QFX</code>
       </div>
       <div class="bar-right">
         <span class="status-tag" id="watcher-tag"><span class="dot"></span><span id="watcher-text">Idle</span></span>
         <span class="status-tag" id="discord-tag"><span class="dot"></span><span id="discord-text">Discord</span></span>
         <button id="btn-check">Check now</button>
         <button id="btn-save">Save</button>
-        <button class="primary" id="btn-watch">Start watcher</button>
+        <button class="primary" id="btn-watch">Start watching</button>
       </div>
     </div>
   </header>
 
   <main>
-    <!-- LEFT COLUMN -->
+    <!-- LEFT COLUMN: Movie + Where/When/Budget -->
     <div class="stack">
       <!-- MOVIE -->
       <section class="box">
         <div class="box-head">
           <h2>Movie</h2>
-          <button class="sm" id="btn-refresh-movies">Refresh QFX list</button>
+          <button class="sm" id="btn-refresh-movies">Refresh</button>
         </div>
 
         <div class="movie-toolbar">
           <div class="seg" id="movie-tabs">
             <button class="active" data-tab="now_showing">Now showing (<span id="count-now">0</span>)</button>
             <button data-tab="coming_soon">Coming soon (<span id="count-soon">0</span>)</button>
-            <button data-tab="custom">Custom / unreleased</button>
+            <button data-tab="custom">Unreleased title</button>
           </div>
-          <input type="text" id="movie-filter" placeholder="Filter movies..." style="width: 170px;" />
+          <input type="text" id="movie-filter" placeholder="Search..." style="width: 155px;" />
         </div>
 
         <div id="catalog-pane">
@@ -469,15 +539,10 @@
 
         <div id="custom-pane" style="display:none;">
           <div class="row-2">
-            <label class="field">
-              Movie title
-              <input type="text" id="movie-custom" placeholder="e.g. Avengers: Doomsday" />
-            </label>
-            <label class="field">
-              QFX Movie ID (0 if unknown)
-              <input type="number" id="movie-id-custom" min="0" value="0" />
-            </label>
+            <input type="text" id="movie-custom" placeholder="Type unreleased movie title..." />
+            <input type="number" id="movie-id-custom" min="0" value="0" placeholder="QFX movie ID (0 = auto)" />
           </div>
+          <div class="sub" style="margin-top:6px;">Leave ID at 0 — seatwatch will watch QFX and grab the ID automatically when bookings open.</div>
         </div>
 
         <div class="notice" id="unreleased-notice">
@@ -485,144 +550,109 @@
         </div>
       </section>
 
-      <!-- WHERE & WHEN -->
+      <!-- WHERE, WHEN & BUDGET -->
       <section class="box">
         <div class="box-head">
-          <h2>Cinema &amp; showtimes</h2>
-          <button class="sm" id="btn-load-shows">Load showtimes</button>
+          <h2>Where, when &amp; budget</h2>
+          <button class="sm" id="btn-load-shows">Fetch live showtimes</button>
         </div>
 
-        <div class="row-2">
-          <label class="field">
-            City
-            <select id="city-select"></select>
-          </label>
-          <label class="field">
-            Cinema
-            <select id="cinema-select"></select>
-          </label>
+        <div class="section-lbl"><span>City</span></div>
+        <div class="chips" id="city-pills" style="margin-bottom: 10px;"></div>
+
+        <div class="section-lbl"><span>Cinema</span></div>
+        <div class="chips" id="cinema-pills"></div>
+
+        <hr />
+
+        <div class="section-lbl">
+          <span>Day</span>
+          <span class="sub" id="day-hint">Any listed day</span>
+        </div>
+        <div class="date-strip" id="date-strip"></div>
+
+        <hr />
+
+        <div id="live-shows-wrap" style="display:none; margin-bottom: 12px;">
+          <div class="section-lbl">
+            <span>Live showtimes</span>
+            <span class="sub" id="shows-status"></span>
+          </div>
+          <div class="chips" id="date-tabs" style="margin-bottom: 7px;"></div>
+          <div class="chips" id="time-chips"></div>
+          <hr />
+        </div>
+
+        <div class="section-lbl">
+          <span>Showtime window</span>
+          <span class="sub" id="window-readout">18:00 – 19:00</span>
+        </div>
+        <div class="slot-grid" id="slot-grid">
+          <button type="button" class="slot-card" data-start="08:00" data-end="12:00"><strong>Morning</strong><span>08:00–12:00</span></button>
+          <button type="button" class="slot-card" data-start="12:00" data-end="17:00"><strong>Matinee</strong><span>12:00–17:00</span></button>
+          <button type="button" class="slot-card" data-start="17:00" data-end="20:00"><strong>Evening</strong><span>17:00–20:00</span></button>
+          <button type="button" class="slot-card" data-start="18:00" data-end="19:00"><strong>Prime</strong><span>18:00–19:00</span></button>
+          <button type="button" class="slot-card" data-start="20:00" data-end="23:59"><strong>Night</strong><span>20:00–23:59</span></button>
+          <button type="button" class="slot-card" data-start="00:00" data-end="23:59"><strong>Anytime</strong><span>00:00–23:59</span></button>
+        </div>
+        <div class="time-fine">
+          <span class="sub">Exact:</span>
+          <input type="time" id="start" />
+          <span class="sub">to</span>
+          <input type="time" id="end" />
         </div>
 
         <hr />
 
-        <div class="box-head" style="margin-bottom: 8px;">
-          <span style="font-size:12.5px; font-weight:600;">Available times</span>
-          <span class="sub" id="shows-status">Click "Load showtimes" or set a time window below</span>
+        <div class="section-lbl">
+          <span>Max price per seat</span>
+          <span class="budget-readout" id="budget-readout">No limit</span>
         </div>
-        <div class="chips" id="date-tabs" style="margin-bottom: 8px;"></div>
-        <div class="chips" id="time-chips" style="margin-bottom: 10px;"></div>
-
-        <div class="row-2">
-          <label class="field">
-            From (24h)
-            <input type="time" id="start" />
-          </label>
-          <label class="field">
-            To (24h)
-            <input type="time" id="end" />
-          </label>
+        <div class="chips" id="budget-pills">
+          <button type="button" class="chip" data-price="">Any</button>
+          <button type="button" class="chip" data-price="450">≤ NPR 450</button>
+          <button type="button" class="chip" data-price="600">≤ NPR 600</button>
+          <button type="button" class="chip" data-price="800">≤ NPR 800</button>
+          <button type="button" class="chip" data-price="1200">≤ NPR 1200</button>
         </div>
-        <div class="gap"></div>
-        <div class="row-2">
-          <label class="field">
-            Max price per seat (NPR, optional)
-            <input type="number" id="max_price" min="1" step="50" placeholder="No limit" />
-          </label>
-          <label class="field">
-            Date filter (optional)
-            <div style="display:flex; gap:5px;">
-              <input type="date" id="date-picker" />
-              <button class="sm" id="btn-add-date" type="button">Add</button>
-            </div>
-          </label>
+        <div class="budget-row">
+          <input type="range" id="budget-slider" min="0" max="2000" step="50" value="0" />
         </div>
-        <div class="chips" id="selected-dates" style="margin-top: 8px;"></div>
-      </section>
-
-      <!-- MODE & ADVANCED -->
-      <section class="box">
-        <div class="box-head">
-          <h2>Mode</h2>
-          <div class="seg" id="mode-seg">
-            <button data-mode="alert">Alert only</button>
-            <button data-mode="checkout">Guest checkout</button>
-          </div>
-        </div>
-
-        <div class="sub" id="mode-desc">Sends a macOS / Discord notification when all selected seats are free.</div>
-
-        <div id="terms-wrap" style="display:none; margin-top: 10px;">
-          <label class="check">
-            <input type="checkbox" id="accept_terms" />
-            <span>Accept QFX terms &amp; conditions automatically during guest checkout</span>
-          </label>
-        </div>
-
-        <details>
-          <summary>Advanced settings</summary>
-          <div class="adv-body">
-            <div class="row-3">
-              <label class="field">Campaign ID <input type="text" id="campaign" /></label>
-              <label class="field">Movie ID <input type="number" id="movie_id" min="0" /></label>
-              <label class="field">City ID <input type="number" id="city_id" min="1" /></label>
-            </div>
-            <label class="check">
-              <input type="checkbox" id="watch_unreleased" />
-              <span>Allow watching unreleased movies (auto-detect movie ID when bookings open)</span>
-            </label>
-            <div class="row-2">
-              <label class="field">Poll interval (s) <input type="number" id="interval_secs" min="30" /></label>
-              <label class="field">Timeout (s) <input type="number" id="timeout_secs" min="5" max="180" /></label>
-            </div>
-            <div class="row-3">
-              <label class="field">Max attempts (1–2) <input type="number" id="max_attempts" min="1" max="2" /></label>
-              <label class="field">Retry after (s) <input type="number" id="retry_after_secs" min="0" max="3600" /></label>
-              <label class="field">Retry window (s) <input type="number" id="retry_window_secs" min="0" max="3600" /></label>
-            </div>
-            <div class="row-2">
-              <label class="field">Countdown warnings (s) <input type="text" id="warnings" placeholder="120, 30" /></label>
-              <label class="field">Discord webhook file <input type="text" id="webhook_file" placeholder="~/.config/seatwatch/discord" /></label>
-            </div>
-            <div class="row-2">
-              <label class="field">Chrome path (optional) <input type="text" id="chrome" placeholder="Default system Chrome" /></label>
-              <div style="display:flex; gap:14px; align-items:end; padding-bottom: 6px;">
-                <label class="check"><input type="checkbox" id="headless" /><span>Headless</span></label>
-                <label class="check"><input type="checkbox" id="desktop" /><span>Desktop alert</span></label>
-              </div>
-            </div>
-          </div>
-        </details>
       </section>
     </div>
 
-    <!-- RIGHT COLUMN -->
+    <!-- RIGHT COLUMN: Ticket Stub + Interactive Seat Map + Output -->
     <div class="stack">
-      <!-- SEAT PICKER -->
       <section class="box">
         <div class="box-head">
           <div>
-            <h2>Seats <span class="sub" id="seat-count-label">(1 selected, up to 6)</span></h2>
-            <div class="sub" id="seat-map-meta">Hall layout — click seats to toggle selection</div>
+            <h2>Seats <span class="sub" id="seat-count-label">(1 selected, drag or click up to 6)</span></h2>
+            <div class="sub" id="seat-map-meta">Hall layout — click or drag across seats</div>
           </div>
-          <div style="display:flex; gap:8px; align-items:center;">
-            <label class="check" style="font-size:12px;">
-              <input type="checkbox" id="rtl-toggle" checked />
-              <span>RTL rows</span>
-            </label>
-            <button class="sm" id="btn-template">Reset layout</button>
+          <div style="display:flex; gap:6px; align-items:center; flex-wrap:wrap;">
+            <label class="check"><input type="checkbox" id="rtl-toggle" checked /><span>RTL</span></label>
+            <button class="sm" id="btn-best-seats" title="Pick best center seats">Best center</button>
+            <button class="sm" id="btn-template">Template</button>
           </div>
+        </div>
+
+        <div class="ticket">
+          <div>
+            <div class="ticket-main"><strong id="stub-movie">—</strong> · <span id="stub-cinema">—</span></div>
+            <div class="ticket-meta" id="stub-meta">—</div>
+          </div>
+          <div class="chips" id="seat-pills"></div>
         </div>
 
         <div class="seat-bar">
-          <div class="chips" id="seat-pills"></div>
+          <div class="sub" id="price-summary"></div>
           <div style="display:flex; gap:6px; align-items:center;">
-            <input type="text" id="seats-input" placeholder="J-8, J-9" style="width: 140px; font-family: var(--mono); text-transform: uppercase;" />
+            <input type="text" id="seats-input" placeholder="J-8, J-9" style="width: 135px; font-family: var(--mono); text-transform: uppercase;" />
             <button class="sm" id="btn-clear-seats">Clear</button>
           </div>
         </div>
-        <div class="sub" id="price-summary" style="margin-bottom: 8px; display: none;"></div>
 
-        <div class="seat-stage">
+        <div class="seat-stage" id="seat-stage">
           <div class="screen">SCREEN</div>
           <div class="seat-rows" id="seat-rows"></div>
           <div class="legend">
@@ -630,15 +660,14 @@
             <span><i class="sw sel"></i>Selected</span>
             <span><i class="sw bk"></i>Booked</span>
             <span><i class="sw vp"></i>VIP / Blocked</span>
-            <span id="legend-ob" style="display:none;"><i class="sw ob"></i>Over max price</span>
+            <span id="legend-ob" style="display:none;"><i class="sw ob"></i>Over budget</span>
           </div>
         </div>
       </section>
 
-      <!-- LOGS -->
       <section class="box">
         <div class="box-head">
-          <h2>Output</h2>
+          <h2>Activity</h2>
           <div style="display:flex; gap:6px;">
             <a id="saved-link" href="#" target="_blank" rel="noopener" style="display:none; text-decoration:none;">
               <button class="sm primary" type="button">Open checkout link</button>
@@ -669,12 +698,20 @@
       cinemas: FALLBACK_CINEMAS,
       movieTab: "now_showing",
       selectedMovie: "",
+      movieId: 0,
+      watchUnreleased: false,
+      city: "Kathmandu",
+      cinema: "Labim Mall",
+      selectedDates: [],
       selectedSeats: ["J-8"],
-      dates: [],
+      maxPrice: null,
+      liveDates: [],
       activeDateIdx: 0,
       liveSeatMap: null,
       running: false,
       logs: [],
+      dragging: false,
+      dragMode: null,
     };
 
     const $ = (id) => document.getElementById(id);
@@ -718,130 +755,207 @@
       return (s || "").toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-+|-+$/g, "").slice(0, 36);
     }
 
-    function setMode(mode) {
-      document.querySelectorAll("#mode-seg button").forEach((b) => {
-        b.classList.toggle("active", b.dataset.mode === mode);
-      });
-      const isCheckout = mode === "checkout";
-      $("terms-wrap").style.display = isCheckout ? "block" : "none";
-      $("mode-desc").textContent = isCheckout
-        ? "Selects your seats, confirms terms, skips F&B, and sends you the guest checkout payment link."
-        : "Sends a macOS / Discord notification when all selected seats are free. Does not click seats.";
+    function updateStub() {
+      $("stub-movie").textContent = app.selectedMovie || "Pick a movie";
+      $("stub-cinema").textContent = app.cinema || "Pick a cinema";
+      const s = $("start").value || "18:00";
+      const e = $("end").value || "19:00";
+      const days = app.selectedDates.length ? app.selectedDates.join(", ") : "Any day";
+      const budget = app.maxPrice ? ` · ≤ NPR ${app.maxPrice}` : "";
+      $("stub-meta").textContent = `${days} · ${s}–${e}${budget}`;
+      $("window-readout").textContent = `${s} – ${e}`;
     }
 
     function updateUnreleasedNotice(movieObj) {
       const box = $("unreleased-notice");
-      const unreleased = $("watch_unreleased").checked;
-      const mid = parseInt($("movie_id").value || "0", 10) || 0;
-      if (!unreleased && (!movieObj || movieObj.status !== "coming_soon")) {
+      if (!app.watchUnreleased && (!movieObj || movieObj.status !== "coming_soon")) {
         box.classList.remove("show");
         return;
       }
       box.classList.add("show");
-      const rel = movieObj && movieObj.release_date ? ` (listed release: ${movieObj.release_date})` : "";
-      $("unreleased-detail").textContent = mid > 0
-        ? `Watching "${app.selectedMovie}" (#${mid})${rel} — will alert/book as soon as showtimes open.`
-        : `Watching "${app.selectedMovie}"${rel} — will poll QFX until bookings go live and auto-discover the movie ID.`;
+      const rel = movieObj && movieObj.release_date ? ` (releases ${movieObj.release_date})` : "";
+      $("unreleased-detail").textContent = app.movieId > 0
+        ? `Watching "${app.selectedMovie}"${rel} — ready to grab seats when showtimes drop.`
+        : `Watching "${app.selectedMovie}"${rel} — will auto-detect when QFX opens bookings.`;
     }
 
-    function populateCitiesAndCinemas(preferCity, preferCinema) {
-      const citySel = $("city-select");
-      const cities = [...new Set(app.cinemas.map((c) => c.city).filter(Boolean))];
-      if (preferCity && !cities.includes(preferCity)) cities.unshift(preferCity);
-      citySel.innerHTML = cities.map((c) => `<option value="${esc(c)}">${esc(c)}</option>`).join("");
-      if (preferCity) citySel.value = preferCity;
-
-      populateCinemasForCity(citySel.value, preferCinema);
-    }
-
-    function populateCinemasForCity(city, preferCinema) {
-      const cineSel = $("cinema-select");
-      let list = app.cinemas.filter((c) => !city || c.city.toLowerCase() === city.toLowerCase()).map((c) => c.name);
-      if (!list.length) list = app.cinemas.map((c) => c.name);
-      if (preferCinema && !list.includes(preferCinema)) list.unshift(preferCinema);
-      cineSel.innerHTML = list.map((name) => `<option value="${esc(name)}">${esc(name)}</option>`).join("");
-      if (preferCinema) cineSel.value = preferCinema;
-    }
-
-    function populateForm(cfg) {
+    function populateFromConfig(cfg) {
       app.cfg = cfg;
       app.selectedMovie = cfg.movie || "";
+      app.movieId = cfg.movie_id ?? 0;
+      app.watchUnreleased = !!cfg.watch_unreleased;
+      app.city = cfg.city || "Kathmandu";
+      app.cinema = cfg.cinema || "Labim Mall";
+      app.selectedDates = Array.isArray(cfg.dates) ? [...cfg.dates] : [];
+      app.maxPrice = cfg.max_price ?? null;
       app.selectedSeats = (cfg.seats && cfg.seats.length)
         ? cfg.seats.map((s) => s.toUpperCase())
         : (cfg.seat ? [cfg.seat.toUpperCase()] : ["J-8"]);
 
-      $("campaign").value = cfg.campaign || "";
-      $("movie_id").value = cfg.movie_id ?? 0;
-      $("movie-custom").value = cfg.movie || "";
-      $("movie-id-custom").value = cfg.movie_id ?? 0;
-      $("watch_unreleased").checked = !!cfg.watch_unreleased;
-      $("city_id").value = cfg.city_id || 1;
+      $("movie-custom").value = app.selectedMovie;
+      $("movie-id-custom").value = app.movieId;
       $("start").value = cfg.start || "18:00";
       $("end").value = cfg.end || "19:00";
-      $("max_price").value = cfg.max_price != null ? cfg.max_price : "";
-      $("interval_secs").value = cfg.interval_secs ?? 120;
-      $("timeout_secs").value = cfg.timeout_secs ?? 60;
-      $("max_attempts").value = Math.min(2, Math.max(1, cfg.max_attempts ?? 2));
-      $("retry_after_secs").value = cfg.retry_after_secs ?? 480;
-      $("retry_window_secs").value = cfg.retry_window_secs ?? 900;
-      $("warnings").value = (cfg.warnings || [120, 30]).join(", ");
-      $("accept_terms").checked = !!cfg.accept_terms;
-      $("desktop").checked = cfg.desktop !== false;
-      $("headless").checked = cfg.headless !== false;
-      $("webhook_file").value = cfg.webhook_file || "";
-      $("chrome").value = cfg.chrome || "";
 
-      populateCitiesAndCinemas(cfg.city || "Kathmandu", cfg.cinema || "Labim Mall");
-      setMode(cfg.mode || "alert");
-      renderSelectedDates();
+      renderCitiesAndCinemas();
+      renderDateStrip();
+      syncSlotCards();
+      renderBudget();
       renderSeatControls();
       renderSeatMap();
+      updateStub();
       updateUnreleasedNotice();
     }
 
-    function readConfig() {
-      const modeBtn = document.querySelector("#mode-seg button.active");
-      const mode = modeBtn ? modeBtn.dataset.mode : "alert";
+    function buildConfig() {
+      const base = app.cfg || {};
       const seats = app.selectedSeats.filter(Boolean);
       const movieTitle = app.movieTab === "custom"
         ? $("movie-custom").value.trim()
         : (app.selectedMovie || $("movie-custom").value.trim());
 
-      const warnings = $("warnings").value
-        .split(",")
-        .map((s) => parseInt(s.trim(), 10))
-        .filter((n) => !Number.isNaN(n) && n >= 0);
-
-      const maxPriceRaw = $("max_price").value.trim();
-      const maxPrice = maxPriceRaw ? parseInt(maxPriceRaw, 10) : null;
+      const sameTarget = (base.movie || "").toLowerCase() === movieTitle.toLowerCase()
+        && (base.cinema || "").toLowerCase() === app.cinema.toLowerCase();
+      const campaign = (sameTarget && base.campaign)
+        ? base.campaign
+        : (slugify(movieTitle + "-" + app.cinema) || "watch-1");
 
       return {
-        campaign: $("campaign").value.trim() || slugify(movieTitle + "-" + $("cinema-select").value) || "watch-1",
+        campaign,
         movie: movieTitle,
-        movie_id: parseInt($("movie_id").value || "0", 10) || 0,
-        watch_unreleased: $("watch_unreleased").checked,
-        city: $("city-select").value || "Kathmandu",
-        city_id: parseInt($("city_id").value || "1", 10) || 1,
-        cinema: $("cinema-select").value || "Labim Mall",
+        movie_id: app.movieId || 0,
+        watch_unreleased: app.watchUnreleased || app.movieId === 0,
+        city: app.city || "Kathmandu",
+        city_id: base.city_id || 1,
+        cinema: app.cinema || "Labim Mall",
         seat: seats[0] || "",
         seats: seats.length > 1 ? seats : [],
-        start: $("start").value.trim(),
-        end: $("end").value.trim(),
-        dates: (app.cfg && app.cfg.dates) ? app.cfg.dates : [],
-        max_price: (maxPrice && !Number.isNaN(maxPrice) && maxPrice > 0) ? maxPrice : null,
-        interval_secs: parseInt($("interval_secs").value || "120", 10),
-        timeout_secs: parseInt($("timeout_secs").value || "60", 10),
-        max_attempts: Math.min(2, Math.max(1, parseInt($("max_attempts").value || "2", 10))),
-        retry_after_secs: parseInt($("retry_after_secs").value || "480", 10),
-        retry_window_secs: parseInt($("retry_window_secs").value || "900", 10),
-        warnings,
-        mode,
-        accept_terms: $("accept_terms").checked,
-        desktop: $("desktop").checked,
-        headless: $("headless").checked,
-        chrome: $("chrome").value.trim() || null,
-        webhook_file: $("webhook_file").value.trim() || null,
+        start: $("start").value.trim() || "18:00",
+        end: $("end").value.trim() || "19:00",
+        dates: app.selectedDates,
+        max_price: app.maxPrice,
+        interval_secs: Math.max(30, base.interval_secs ?? 120),
+        timeout_secs: Math.min(180, Math.max(5, base.timeout_secs ?? 60)),
+        max_attempts: Math.min(2, Math.max(1, base.max_attempts ?? 2)),
+        retry_after_secs: base.retry_after_secs ?? 480,
+        retry_window_secs: Math.min(3600, base.retry_window_secs ?? 900),
+        warnings: Array.isArray(base.warnings) ? base.warnings : [120, 30],
+        mode: "checkout",
+        accept_terms: true,
+        desktop: base.desktop !== false,
+        headless: base.headless !== false,
+        chrome: base.chrome ?? null,
+        webhook_file: base.webhook_file ?? null,
       };
+    }
+
+    function renderCitiesAndCinemas() {
+      const cities = [...new Set(app.cinemas.map((c) => c.city).filter(Boolean))];
+      if (app.city && !cities.includes(app.city)) cities.unshift(app.city);
+
+      const cityWrap = $("city-pills");
+      cityWrap.innerHTML = "";
+      for (const c of cities) {
+        const b = document.createElement("button");
+        b.type = "button";
+        b.className = "chip" + (c.toLowerCase() === app.city.toLowerCase() ? " active" : "");
+        b.textContent = c;
+        b.onclick = () => {
+          app.city = c;
+          const inCity = app.cinemas.filter((x) => x.city.toLowerCase() === c.toLowerCase());
+          if (inCity.length && !inCity.some((x) => x.name.toLowerCase() === app.cinema.toLowerCase())) {
+            app.cinema = inCity[0].name;
+          }
+          renderCitiesAndCinemas();
+          updateStub();
+        };
+        cityWrap.appendChild(b);
+      }
+
+      let cineList = app.cinemas
+        .filter((x) => x.city.toLowerCase() === app.city.toLowerCase())
+        .map((x) => x.name);
+      if (!cineList.length) cineList = app.cinemas.map((x) => x.name);
+      if (app.cinema && !cineList.includes(app.cinema)) cineList.unshift(app.cinema);
+
+      const cineWrap = $("cinema-pills");
+      cineWrap.innerHTML = "";
+      for (const name of cineList) {
+        const b = document.createElement("button");
+        b.type = "button";
+        b.className = "chip" + (name.toLowerCase() === app.cinema.toLowerCase() ? " active" : "");
+        b.textContent = name;
+        b.onclick = () => {
+          app.cinema = name;
+          renderCitiesAndCinemas();
+          updateStub();
+        };
+        cineWrap.appendChild(b);
+      }
+    }
+
+    function renderDateStrip() {
+      const wrap = $("date-strip");
+      wrap.innerHTML = "";
+
+      const anyBtn = document.createElement("button");
+      anyBtn.type = "button";
+      anyBtn.className = "day-card" + (app.selectedDates.length === 0 ? " active" : "");
+      anyBtn.innerHTML = `<span class="dow">Flex</span><span class="dom">Any</span>`;
+      anyBtn.onclick = () => {
+        app.selectedDates = [];
+        renderDateStrip();
+        updateStub();
+      };
+      wrap.appendChild(anyBtn);
+
+      const today = new Date();
+      const dows = ["Sun","Mon","Tue","Wed","Thu","Fri","Sat"];
+      const mons = ["Jan","Feb","Mar","Apr","May","Jun","Jul","Aug","Sep","Oct","Nov","Dec"];
+      for (let i = 0; i < 7; i++) {
+        const d = new Date(today.getFullYear(), today.getMonth(), today.getDate() + i);
+        const iso = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
+        const active = app.selectedDates.includes(iso);
+        const btn = document.createElement("button");
+        btn.type = "button";
+        btn.className = "day-card" + (active ? " active" : "");
+        btn.innerHTML = `<span class="dow">${i === 0 ? "Today" : dows[d.getDay()]}</span><span class="dom">${mons[d.getMonth()]} ${d.getDate()}</span>`;
+        btn.onclick = () => {
+          if (active) {
+            app.selectedDates = app.selectedDates.filter((x) => x !== iso);
+          } else {
+            app.selectedDates = [...app.selectedDates, iso].sort();
+          }
+          renderDateStrip();
+          updateStub();
+        };
+        wrap.appendChild(btn);
+      }
+
+      $("day-hint").textContent = app.selectedDates.length
+        ? `${app.selectedDates.length} day(s) picked`
+        : "Any listed day";
+    }
+
+    function syncSlotCards() {
+      const s = $("start").value;
+      const e = $("end").value;
+      document.querySelectorAll("#slot-grid .slot-card").forEach((b) => {
+        b.classList.toggle("active", b.dataset.start === s && b.dataset.end === e);
+      });
+      updateStub();
+    }
+
+    function renderBudget() {
+      const val = app.maxPrice || 0;
+      $("budget-slider").value = Math.min(2000, val);
+      $("budget-readout").textContent = val > 0 ? `≤ NPR ${val}` : "No limit";
+      document.querySelectorAll("#budget-pills .chip").forEach((b) => {
+        const bp = b.dataset.price ? parseInt(b.dataset.price, 10) : 0;
+        b.classList.toggle("active", bp === val);
+      });
+      renderSeatMap();
+      updateStub();
     }
 
     function renderMovies() {
@@ -882,31 +996,31 @@
         el.innerHTML = `${thumb}<div class="movie-info"><div class="movie-title" title="${esc(m.title)}">${esc(m.title)}</div><div class="movie-sub">${esc(meta || ("ID #" + m.movie_id))}</div></div>`;
         el.onclick = () => {
           app.selectedMovie = m.title;
+          app.movieId = m.movie_id || 0;
+          app.watchUnreleased = m.status === "coming_soon";
           $("movie-custom").value = m.title;
-          $("movie_id").value = m.movie_id || 0;
-          $("movie-id-custom").value = m.movie_id || 0;
-          const isSoon = m.status === "coming_soon";
-          $("watch_unreleased").checked = isSoon;
-          $("campaign").value = slugify(m.title + "-" + ($("cinema-select").value || "qfx"));
+          $("movie-id-custom").value = app.movieId;
 
-          if (m.available_cinemas && m.available_cinemas.length) {
-            const curCine = $("cinema-select").value;
-            if (!m.available_cinemas.includes(curCine)) {
-              populateCinemasForCity($("city-select").value, m.available_cinemas[0]);
+          if (m.available_cinemas && m.available_cinemas.length && !m.available_cinemas.includes(app.cinema)) {
+            const firstMatch = app.cinemas.find((c) => m.available_cinemas.includes(c.name));
+            if (firstMatch) {
+              app.city = firstMatch.city;
+              app.cinema = firstMatch.name;
+              renderCitiesAndCinemas();
             }
           }
 
           updateUnreleasedNotice(m);
+          updateStub();
           renderMovies();
 
-          if (!isSoon && m.movie_id) {
+          if (m.status !== "coming_soon" && m.movie_id) {
             loadShows();
           } else {
-            app.dates = [];
+            app.liveDates = [];
             app.liveSeatMap = null;
-            renderShows();
+            $("live-shows-wrap").style.display = "none";
             renderSeatMap();
-            $("shows-status").textContent = "Unreleased — set your preferred time window below.";
           }
         };
         wrap.appendChild(el);
@@ -924,14 +1038,19 @@
     }
 
     function renderShows() {
+      const wrap = $("live-shows-wrap");
+      if (!app.liveDates.length) {
+        wrap.style.display = "none";
+        return;
+      }
+      wrap.style.display = "block";
       const dWrap = $("date-tabs");
       const tWrap = $("time-chips");
       dWrap.innerHTML = "";
       tWrap.innerHTML = "";
-      if (!app.dates.length) return;
 
-      const active = app.dates[app.activeDateIdx] || app.dates[0];
-      app.dates.forEach((d, idx) => {
+      const active = app.liveDates[app.activeDateIdx] || app.liveDates[0];
+      app.liveDates.forEach((d, idx) => {
         const b = document.createElement("button");
         b.type = "button";
         b.className = "chip" + (idx === app.activeDateIdx ? " active" : "");
@@ -944,7 +1063,7 @@
       });
 
       if (!active.times.length) {
-        tWrap.innerHTML = '<span class="sub">No showtimes listed for this cinema on this day.</span>';
+        tWrap.innerHTML = '<span class="sub">No showtimes at this cinema on this day.</span>';
         return;
       }
 
@@ -960,6 +1079,7 @@
           if (t24) {
             $("start").value = t24;
             $("end").value = t24;
+            syncSlotCards();
           }
           loadSeatMap(active.index, label);
         };
@@ -967,38 +1087,19 @@
       }
     }
 
-    function renderSelectedDates() {
-      const wrap = $("selected-dates");
-      wrap.innerHTML = "";
-      const list = (app.cfg && app.cfg.dates) || [];
-      if (!list.length) {
-        wrap.innerHTML = '<span class="sub">Watching all listed dates</span>';
-        return;
-      }
-      for (const d of list) {
-        const b = document.createElement("button");
-        b.type = "button";
-        b.className = "chip active";
-        b.textContent = d + " ×";
-        b.onclick = () => {
-          app.cfg.dates = app.cfg.dates.filter((x) => x !== d);
-          renderSelectedDates();
-        };
-        wrap.appendChild(b);
-      }
-    }
-
-    function toggleSeat(label) {
+    function applySeatToggle(label, forceMode = null) {
       const code = label.toUpperCase();
       const idx = app.selectedSeats.indexOf(code);
-      if (idx >= 0) {
-        app.selectedSeats.splice(idx, 1);
-      } else {
+      const wantAdd = forceMode === null ? idx < 0 : forceMode === "add";
+
+      if (wantAdd && idx < 0) {
         if (app.selectedSeats.length >= 6) {
           toast("Up to 6 seats per booking", true);
           return;
         }
         app.selectedSeats.push(code);
+      } else if (!wantAdd && idx >= 0) {
+        app.selectedSeats.splice(idx, 1);
       }
       renderSeatControls();
       renderSeatMap();
@@ -1007,11 +1108,11 @@
     function renderSeatControls() {
       const wrap = $("seat-pills");
       wrap.innerHTML = "";
-      $("seat-count-label").textContent = `(${app.selectedSeats.length} selected, up to 6)`;
+      $("seat-count-label").textContent = `(${app.selectedSeats.length} selected, drag or click up to 6)`;
       $("seats-input").value = app.selectedSeats.join(", ");
 
       if (!app.selectedSeats.length) {
-        wrap.innerHTML = '<span class="sub">Click seats below to select</span>';
+        wrap.innerHTML = '<span class="sub">No seats picked</span>';
         return;
       }
       for (const code of app.selectedSeats) {
@@ -1019,25 +1120,70 @@
         b.type = "button";
         b.className = "chip seat-pill";
         b.textContent = code + " ×";
-        b.onclick = () => toggleSeat(code);
+        b.onclick = () => applySeatToggle(code, "remove");
         wrap.appendChild(b);
       }
+    }
+
+    function pickBestCenter() {
+      const count = Math.max(1, Math.min(6, app.selectedSeats.length || 2));
+      if (app.liveSeatMap && app.liveSeatMap.seats && app.liveSeatMap.seats.length) {
+        const elig = app.liveSeatMap.seats.filter(
+          (s) => s.status === "available" && (!app.maxPrice || (s.price != null && s.price <= app.maxPrice))
+        );
+        if (!elig.length) {
+          toast("No available seats within budget", true);
+          return;
+        }
+        const byRow = new Map();
+        for (const s of elig) {
+          if (!byRow.has(s.row_num)) byRow.set(s.row_num, []);
+          byRow.get(s.row_num).push(s);
+        }
+        const rows = [...byRow.keys()].sort((a, b) => b - a);
+        const midRow = rows[Math.floor(rows.length * 0.35)] ?? rows[0];
+        const rowSeats = byRow.get(midRow).sort((a, b) => a.col_num - b.col_num);
+        const start = Math.max(0, Math.floor((rowSeats.length - count) / 2));
+        app.selectedSeats = rowSeats.slice(start, start + count).map((s) => s.label);
+      } else {
+        const startNum = Math.max(1, Math.floor((16 - count) / 2) + 1);
+        app.selectedSeats = [];
+        for (let i = 0; i < count; i++) app.selectedSeats.push(`J-${startNum + i}`);
+      }
+      renderSeatControls();
+      renderSeatMap();
+      toast(`Picked ${app.selectedSeats.join(", ")}`);
     }
 
     function renderSeatMap() {
       const rowsEl = $("seat-rows");
       rowsEl.innerHTML = "";
       const chosenSet = new Set(app.selectedSeats);
-      const maxPriceRaw = $("max_price").value.trim();
-      const maxPrice = maxPriceRaw ? parseInt(maxPriceRaw, 10) : null;
-      const hasBudget = !!(maxPrice && !Number.isNaN(maxPrice) && maxPrice > 0);
+      const maxPrice = app.maxPrice;
+      const hasBudget = !!(maxPrice && maxPrice > 0);
       $("legend-ob").style.display = (hasBudget && app.liveSeatMap) ? "inline-flex" : "none";
       const priceSummary = $("price-summary");
+
+      const bindSeat = (btn, code, disabled) => {
+        if (disabled) {
+          btn.disabled = true;
+          return;
+        }
+        btn.onmousedown = (ev) => {
+          ev.preventDefault();
+          app.dragging = true;
+          app.dragMode = chosenSet.has(code) ? "remove" : "add";
+          applySeatToggle(code, app.dragMode);
+        };
+        btn.onmouseenter = () => {
+          if (app.dragging && app.dragMode) applySeatToggle(code, app.dragMode);
+        };
+      };
 
       if (app.liveSeatMap && app.liveSeatMap.seats && app.liveSeatMap.seats.length) {
         const m = app.liveSeatMap;
         const avail = m.seats.filter((s) => s.status === "available" && (!hasBudget || (s.price != null && s.price <= maxPrice))).length;
-        $("seat-map-meta").textContent = `${m.cinema} · ${m.date} ${m.time} · ${avail} available` + (hasBudget ? ` (<= NPR ${maxPrice})` : "");
+        $("seat-map-meta").textContent = `${m.cinema} · ${m.date} ${m.time} · ${avail} available` + (hasBudget ? ` (≤ NPR ${maxPrice})` : "");
 
         const tiers = new Map();
         let selectedTotal = 0;
@@ -1051,11 +1197,10 @@
         }
         if (tiers.size > 0) {
           const tierText = [...tiers.entries()].map(([k, v]) => `${k}: NPR ${v}`).join(" · ");
-          const totText = selectedPriced > 0 ? `  |  Selected total: NPR ${selectedTotal}` : "";
+          const totText = selectedPriced > 0 ? `  |  Total: NPR ${selectedTotal}` : "";
           priceSummary.textContent = tierText + totText;
-          priceSummary.style.display = "block";
         } else {
-          priceSummary.style.display = "none";
+          priceSummary.textContent = "";
         }
 
         const byRow = new Map();
@@ -1089,11 +1234,7 @@
               const priceLabel = seat.price != null ? ` · NPR ${seat.price}` : "";
               const overNote = overBudget ? ` (over max NPR ${maxPrice})` : "";
               btn.title = `${seat.label} · ${seat.category}${priceLabel} · ${seat.status}${overNote}`;
-              if ((seat.status !== "available" || overBudget) && !isSel) {
-                btn.disabled = true;
-              } else {
-                btn.onclick = () => toggleSeat(seat.label);
-              }
+              bindSeat(btn, seat.label, (seat.status !== "available" || overBudget) && !isSel);
             }
             rowDiv.appendChild(btn);
           }
@@ -1107,13 +1248,9 @@
         return;
       }
 
-      priceSummary.style.display = hasBudget ? "block" : "none";
-      if (hasBudget) {
-        priceSummary.textContent = `Price filter active: only seats <= NPR ${maxPrice} will match.`;
-      }
-
+      priceSummary.textContent = hasBudget ? `Only matching seats ≤ NPR ${maxPrice}` : "Click or drag across seats";
       const rtl = $("rtl-toggle").checked;
-      $("seat-map-meta").textContent = `Hall layout (${rtl ? "right-to-left" : "left-to-right"}) — click seats to select`;
+      $("seat-map-meta").textContent = `Hall template (${rtl ? "right-to-left" : "left-to-right"})`;
 
       for (const row of TEMPLATE_ROWS) {
         const rowDiv = document.createElement("div");
@@ -1135,7 +1272,7 @@
           btn.className = "seat" + (chosenSet.has(code) ? " selected" : "");
           btn.textContent = String(num);
           btn.title = code;
-          btn.onclick = () => toggleSeat(code);
+          bindSeat(btn, code, false);
           rowDiv.appendChild(btn);
         });
 
@@ -1156,13 +1293,12 @@
         app.movies = data.movies || [];
         if (data.cinemas && data.cinemas.length) {
           app.cinemas = data.cinemas;
-          populateCitiesAndCinemas($("city-select").value || app.cfg?.city, $("cinema-select").value || app.cfg?.cinema);
+          renderCitiesAndCinemas();
         }
         const nowN = app.movies.filter((m) => m.status === "now_showing").length;
         const soonN = app.movies.filter((m) => m.status === "coming_soon").length;
         $("movie-status").textContent = `${nowN} now showing, ${soonN} coming soon on QFX.`;
 
-        // Auto-switch to coming_soon tab if currently configured movie is listed there
         const match = app.movies.find((m) => m.title.toLowerCase() === app.selectedMovie.toLowerCase());
         if (match && match.status === "coming_soon" && app.movieTab === "now_showing") {
           app.movieTab = "coming_soon";
@@ -1182,41 +1318,34 @@
     }
 
     async function loadShows() {
-      const cfg = readConfig();
+      const cfg = buildConfig();
       if (!cfg.movie_id) {
-        $("shows-status").textContent = "Movie has no booking ID yet — set your time window below.";
+        toast("Unreleased movie — set your day & time window", false);
         return;
       }
       const btn = $("btn-load-shows");
       btn.disabled = true;
       btn.textContent = "Loading...";
-      $("shows-status").textContent = `Checking showtimes at ${cfg.cinema}...`;
       log(`[ui] loading showtimes for ${cfg.movie} at ${cfg.cinema}...`);
       try {
         const data = await api("/api/shows", { method: "POST", body: JSON.stringify(cfg) });
-        app.dates = data.dates || [];
+        app.liveDates = data.dates || [];
         app.activeDateIdx = 0;
-        if (!app.dates.length) {
-          $("shows-status").textContent = "No showtimes posted yet for this movie.";
-          log("[ui] 0 show dates listed right now");
-        } else {
-          const total = app.dates.reduce((n, d) => n + d.times.length, 0);
-          $("shows-status").textContent = `${app.dates.length} day(s), ${total} showtime(s)`;
-          log(`[ui] loaded ${total} showtime(s) across ${app.dates.length} day(s)`);
-        }
+        const total = app.liveDates.reduce((n, d) => n + d.times.length, 0);
+        $("shows-status").textContent = total ? `${app.liveDates.length} day(s), ${total} time(s)` : "No shows posted yet";
+        log(total ? `[ui] loaded ${total} showtime(s)` : "[ui] 0 show dates listed right now");
         renderShows();
       } catch (e) {
-        $("shows-status").textContent = e.message;
         log("[err] " + e.message);
         toast(e.message, true);
       } finally {
         btn.disabled = false;
-        btn.textContent = "Load showtimes";
+        btn.textContent = "Fetch live showtimes";
       }
     }
 
     async function loadSeatMap(dateIndex, timeLabel) {
-      const cfg = readConfig();
+      const cfg = buildConfig();
       $("seat-map-meta").textContent = `Loading live seat map for ${timeLabel}...`;
       log(`[ui] fetching seat map for ${cfg.cinema} @ ${timeLabel}...`);
       try {
@@ -1236,12 +1365,12 @@
 
     async function saveConfig() {
       try {
-        const cfg = readConfig();
+        const cfg = buildConfig();
         const res = await api("/api/config", { method: "POST", body: JSON.stringify(cfg) });
         app.cfg = res.config;
         setDiscord(res.discord_configured);
         const seatsStr = (res.config.seats && res.config.seats.length) ? res.config.seats.join(", ") : res.config.seat;
-        log(`[ui] saved config (${res.config.movie} · ${res.config.cinema} · ${seatsStr})`);
+        log(`[ui] saved (${res.config.movie} · ${res.config.cinema} · ${seatsStr})`);
         toast("Saved config.toml");
       } catch (e) {
         toast(e.message, true);
@@ -1253,15 +1382,12 @@
       const btn = $("btn-check");
       btn.disabled = true;
       btn.textContent = "Checking...";
-      log("[ui] running read-only check...");
+      log("[ui] checking QFX...");
       try {
-        const cfg = readConfig();
-        const res = await api("/api/check", {
-          method: "POST",
-          body: JSON.stringify({ config: cfg }),
-        });
+        const cfg = buildConfig();
+        const res = await api("/api/check", { method: "POST", body: JSON.stringify({ config: cfg }) });
         (res.messages || []).forEach((m) => log("[check] " + m));
-        toast(res.found ? "Selected seats are available!" : "No match right now");
+        toast(res.found ? "Seats are available!" : "Not available yet");
       } catch (e) {
         log("[err] " + e.message);
         toast(e.message, true);
@@ -1277,11 +1403,8 @@
           await api("/api/watch/stop", { method: "POST" });
           toast("Watcher stopped");
         } else {
-          const cfg = readConfig();
-          await api("/api/watch/start", {
-            method: "POST",
-            body: JSON.stringify({ config: cfg }),
-          });
+          const cfg = buildConfig();
+          await api("/api/watch/start", { method: "POST", body: JSON.stringify({ config: cfg }) });
           toast("Watcher started");
         }
         await pollStatus();
@@ -1305,12 +1428,12 @@
         if (s.running) {
           tag.className = "status-tag live";
           $("watcher-text").textContent = `Watching (${s.pid})`;
-          btn.textContent = "Stop watcher";
+          btn.textContent = "Stop watching";
           btn.className = "danger";
         } else {
           tag.className = "status-tag";
           $("watcher-text").textContent = "Idle";
-          btn.textContent = "Start watcher";
+          btn.textContent = "Start watching";
           btn.className = "primary";
         }
         if (s.logs && s.logs.length) renderLog(s.logs);
@@ -1324,14 +1447,18 @@
       } catch (_) {}
     }
 
-    // Events
+    window.addEventListener("mouseup", () => {
+      app.dragging = false;
+      app.dragMode = null;
+    });
+
     document.querySelectorAll("#movie-tabs button").forEach((b) => {
       b.onclick = () => {
         document.querySelectorAll("#movie-tabs button").forEach((x) => x.classList.remove("active"));
         b.classList.add("active");
         app.movieTab = b.dataset.tab;
         if (app.movieTab === "custom") {
-          $("watch_unreleased").checked = true;
+          app.watchUnreleased = true;
           updateUnreleasedNotice();
         }
         renderMovies();
@@ -1341,29 +1468,34 @@
     $("movie-filter").oninput = renderMovies;
     $("movie-custom").oninput = () => {
       app.selectedMovie = $("movie-custom").value.trim();
-      $("campaign").value = slugify(app.selectedMovie + "-" + ($("cinema-select").value || "qfx"));
       updateUnreleasedNotice();
+      updateStub();
     };
     $("movie-id-custom").oninput = () => {
-      $("movie_id").value = $("movie-id-custom").value || "0";
+      app.movieId = parseInt($("movie-id-custom").value || "0", 10) || 0;
       updateUnreleasedNotice();
     };
-    $("watch_unreleased").onchange = () => updateUnreleasedNotice();
 
-    $("city-select").onchange = () => populateCinemasForCity($("city-select").value);
-    document.querySelectorAll("#mode-seg button").forEach((b) => {
-      b.onclick = () => setMode(b.dataset.mode);
+    document.querySelectorAll("#slot-grid .slot-card").forEach((b) => {
+      b.onclick = () => {
+        $("start").value = b.dataset.start;
+        $("end").value = b.dataset.end;
+        syncSlotCards();
+      };
     });
+    $("start").oninput = syncSlotCards;
+    $("end").oninput = syncSlotCards;
 
-    $("btn-add-date").onclick = () => {
-      const val = $("date-picker").value;
-      if (!val) return;
-      if (!app.cfg.dates) app.cfg.dates = [];
-      if (!app.cfg.dates.includes(val)) {
-        app.cfg.dates.push(val);
-        app.cfg.dates.sort();
-      }
-      renderSelectedDates();
+    document.querySelectorAll("#budget-pills .chip").forEach((b) => {
+      b.onclick = () => {
+        app.maxPrice = b.dataset.price ? parseInt(b.dataset.price, 10) : null;
+        renderBudget();
+      };
+    });
+    $("budget-slider").oninput = () => {
+      const v = parseInt($("budget-slider").value, 10);
+      app.maxPrice = v > 0 ? v : null;
+      renderBudget();
     };
 
     $("seats-input").onchange = () => {
@@ -1380,8 +1512,8 @@
       renderSeatControls();
       renderSeatMap();
     };
+    $("btn-best-seats").onclick = pickBestCenter;
     $("rtl-toggle").onchange = renderSeatMap;
-    $("max_price").oninput = renderSeatMap;
     $("btn-template").onclick = () => {
       app.liveSeatMap = null;
       renderSeatMap();
@@ -1402,7 +1534,7 @@
         const data = await api("/api/config");
         $("cfg-path").textContent = data.config_path + (data.from_example ? " (example)" : "");
         setDiscord(data.discord_configured);
-        populateForm(data.config);
+        populateFromConfig(data.config);
         await Promise.all([loadCatalog(true), pollStatus()]);
         setInterval(pollStatus, 2500);
       } catch (e) {
