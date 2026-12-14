@@ -581,6 +581,16 @@ pub fn scan(browser: &mut Browser, cfg: &Config, only_id: Option<&str>) -> Resul
             "QFX: {} bookings opened! (movie_id={found_id})",
             resolved.movie
         );
+        if resolved.notify.on_release {
+            let _ = crate::notify::send(
+                &resolved,
+                &format!(
+                    "{} bookings just opened on QFX! (movie_id={found_id})",
+                    resolved.movie
+                ),
+                None,
+            );
+        }
         resolved.movie_id = found_id;
     }
 

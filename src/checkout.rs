@@ -184,10 +184,12 @@ pub fn monitor(browser: &mut Browser, cfg: &Config, url: &str) -> Result<Status>
                 if thresholds.iter().any(|&t| remaining <= t) {
                     // drop any thresholds we've already crossed so we don't spam the same warning
                     thresholds.retain(|&t| t < remaining);
-                    let seats_label = cfg.target_seats().join(", ");
-                    let note = format!("{} - {} - {remaining}s left", cfg.movie, seats_label);
-                    if let Err(err) = notify::send(cfg, &note, None) {
-                        eprintln!("{err}");
+                    if cfg.notify.on_warnings {
+                        let seats_label = cfg.target_seats().join(", ");
+                        let note = format!("{} - {} - {remaining}s left", cfg.movie, seats_label);
+                        if let Err(err) = notify::send(cfg, &note, None) {
+                            eprintln!("{err}");
+                        }
                     }
                 }
             }
@@ -213,7 +215,10 @@ pub fn announce(cfg: &Config, state: &State, show: &Show, url: &str) -> Result<(
         let _ = std::process::Command::new("open").arg(url).status();
     }
 
-    notify::send(cfg, &msg, Some(url))
+    if cfg.notify.on_checkout {
+        notify::send(cfg, &msg, Some(url))?;
+    }
+    Ok(())
 }
 
 #[cfg(test)]

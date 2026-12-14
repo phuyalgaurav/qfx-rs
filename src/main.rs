@@ -63,6 +63,18 @@ fn run_qfx(cfg: &Config, state: &State, read_only: bool) -> Result<()> {
     let mut browser = Browser::start(cfg)?;
     let Some(mut show) = qfx::scan(&mut browser, cfg, None)? else {
         println!("No matching QFX seat");
+        if !read_only && cfg.notify.on_pass {
+            let _ = notify::send(
+                cfg,
+                &format!(
+                    "Watch pass: {} | {} | {} — not available yet",
+                    cfg.movie,
+                    cfg.cinema,
+                    cfg.target_seats().join(", ")
+                ),
+                None,
+            );
+        }
         return Ok(());
     };
 
@@ -99,6 +111,18 @@ fn run_qfx(cfg: &Config, state: &State, read_only: bool) -> Result<()> {
         // only retry when the hold explicitly expires and we have attempts left
         if status != checkout::Status::Expired || attempt_num == cfg.max_attempts {
             break;
+        }
+
+        if cfg.notify.on_retry {
+            let _ = notify::send(
+                cfg,
+                &format!(
+                    "{} | {} — attempt {attempt_num} expired, waiting to retry",
+                    cfg.movie,
+                    cfg.target_seats().join(", ")
+                ),
+                None,
+            );
         }
 
         let cooldown = Duration::from_secs(cfg.retry_after_secs);
@@ -200,6 +224,13 @@ fn main() -> Result<()> {
         }
         if let Err(err) = res {
             eprintln!("qfx: {err:#}");
+            if current.notify.on_error {
+                let _ = notify::send(
+                    &current,
+                    &format!("seatwatch error ({}): {err:#}", current.movie),
+                    None,
+                );
+            }
         }
         sleep(Duration::from_secs(current.interval_secs));
     }

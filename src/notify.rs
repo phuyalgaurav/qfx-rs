@@ -98,3 +98,29 @@ pub fn verify(cfg: &Config) -> Result<()> {
     println!("Discord webhook looks good (no message sent)");
     Ok(())
 }
+
+pub fn save_webhook(path: &std::path::Path, url: &str) -> Result<()> {
+    let trimmed = url.trim();
+    ensure!(
+        regex::Regex::new(r"^https://discord\.com/api/webhooks/\d+/[a-zA-Z0-9_-]+$")?
+            .is_match(trimmed),
+        "invalid Discord webhook URL"
+    );
+    if let Some(parent) = path.parent()
+        && !parent.as_os_str().is_empty()
+    {
+        fs::create_dir_all(parent)?;
+    }
+    fs::write(path, format!("{trimmed}\n"))?;
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::PermissionsExt;
+        let _ = fs::set_permissions(path, fs::Permissions::from_mode(0o600));
+    }
+    Ok(())
+}
+
+pub fn test_ping(cfg: &Config) -> Result<()> {
+    ensure!(hook(cfg)?.is_some(), "no Discord webhook configured");
+    send(cfg, "seatwatch: Discord webhook test OK", None)
+}

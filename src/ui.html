@@ -132,7 +132,7 @@
     .sub { font-size: 12px; color: var(--ink-3); }
     .section-lbl { font-size: 11.5px; font-weight: 600; color: var(--ink-2); margin-bottom: 6px; display: flex; justify-content: space-between; align-items: center; }
 
-    input[type="text"], input[type="number"], input[type="time"] {
+    input[type="text"], input[type="number"], input[type="time"], input[type="password"] {
       width: 100%;
       padding: 6px 9px;
       border-radius: 6px;
@@ -667,6 +667,32 @@
 
       <section class="box">
         <div class="box-head">
+          <h2>Discord notifications</h2>
+          <div style="display:flex; gap:6px; align-items:center;">
+            <span class="sub" id="discord-file-label">Not configured</span>
+            <button class="sm" id="btn-discord-test">Send test</button>
+          </div>
+        </div>
+
+        <div style="display:flex; gap:6px; margin-bottom: 10px;">
+          <input type="password" id="discord-url" placeholder="Paste Discord webhook URL (saved privately with chmod 600)" />
+          <button class="sm primary" id="btn-discord-save" style="white-space:nowrap;">Save URL</button>
+          <button class="sm" id="btn-discord-clear" title="Disconnect webhook">Clear</button>
+        </div>
+
+        <div class="section-lbl"><span>Notify me on</span></div>
+        <div class="chips" id="notify-pills">
+          <button type="button" class="chip" data-nkey="on_pass">Each watch pass</button>
+          <button type="button" class="chip" data-nkey="on_checkout">Checkout link grabbed</button>
+          <button type="button" class="chip" data-nkey="on_retry">Retry after expiry</button>
+          <button type="button" class="chip" data-nkey="on_warnings">Countdown warnings</button>
+          <button type="button" class="chip" data-nkey="on_release">Unreleased bookings open</button>
+          <button type="button" class="chip" data-nkey="on_error">Scan errors</button>
+        </div>
+      </section>
+
+      <section class="box">
+        <div class="box-head">
           <h2>Activity</h2>
           <div style="display:flex; gap:6px;">
             <a id="saved-link" href="#" target="_blank" rel="noopener" style="display:none; text-decoration:none;">
@@ -712,6 +738,14 @@
       logs: [],
       dragging: false,
       dragMode: null,
+      notify: {
+        on_pass: false,
+        on_checkout: true,
+        on_retry: true,
+        on_warnings: true,
+        on_release: true,
+        on_error: false,
+      },
     };
 
     const $ = (id) => document.getElementById(id);
@@ -791,6 +825,17 @@
       app.selectedSeats = (cfg.seats && cfg.seats.length)
         ? cfg.seats.map((s) => s.toUpperCase())
         : (cfg.seat ? [cfg.seat.toUpperCase()] : ["J-8"]);
+      app.notify = {
+        on_pass: !!cfg.notify?.on_pass,
+        on_checkout: cfg.notify?.on_checkout !== false,
+        on_retry: cfg.notify?.on_retry !== false,
+        on_warnings: cfg.notify?.on_warnings !== false,
+        on_release: cfg.notify?.on_release !== false,
+        on_error: !!cfg.notify?.on_error,
+      };
+      $("discord-file-label").textContent = cfg.webhook_file
+        ? ("Saved in " + cfg.webhook_file.split("/").slice(-2).join("/"))
+        : "Not configured";
 
       $("movie-custom").value = app.selectedMovie;
       $("movie-id-custom").value = app.movieId;
@@ -801,6 +846,7 @@
       renderDateStrip();
       syncSlotCards();
       renderBudget();
+      renderNotifyPills();
       renderSeatControls();
       renderSeatMap();
       updateStub();
@@ -846,7 +892,14 @@
         headless: base.headless !== false,
         chrome: base.chrome ?? null,
         webhook_file: base.webhook_file ?? null,
+        notify: { ...app.notify },
       };
+    }
+
+    function renderNotifyPills() {
+      document.querySelectorAll("#notify-pills .chip").forEach((b) => {
+        b.classList.toggle("active", !!app.notify[b.dataset.nkey]);
+      });
     }
 
     function renderCitiesAndCinemas() {
@@ -1519,8 +1572,64 @@
       renderSeatMap();
     };
 
+    async function saveDiscordUrl(clear = false) {
+      const url = $("discord-url").value.trim();
+      if (!clear && !url) {
+        toast("Paste a Discord webhook URL first", true);
+        return;
+      }
+      try {
+        const res = await api("/api/discord/save", {
+          method: "POST",
+          body: JSON.stringify({ webhook_url: url, clear }),
+        });
+        if (!app.cfg) app.cfg = {};
+        app.cfg.webhook_file = res.webhook_file;
+        setDiscord(res.discord_configured);
+        $("discord-url").value = "";
+        $("discord-file-label").textContent = res.webhook_file
+          ? ("Saved in " + res.webhook_file.split("/").slice(-2).join("/"))
+          : "Not configured";
+        log(clear ? "[ui] disconnected Discord webhook" : "[ui] saved Discord webhook (chmod 600)");
+        toast(clear ? "Discord webhook cleared" : "Discord webhook saved");
+      } catch (e) {
+        toast(e.message, true);
+        log("[err] discord: " + e.message);
+      }
+    }
+
+    async function testDiscord() {
+      const btn = $("btn-discord-test");
+      btn.disabled = true;
+      btn.textContent = "Sending...";
+      try {
+        await api("/api/discord/test", {
+          method: "POST",
+          body: JSON.stringify({ config: buildConfig() }),
+        });
+        log("[ui] sent test message to Discord");
+        toast("Test message sent to Discord");
+      } catch (e) {
+        toast(e.message, true);
+        log("[err] discord test: " + e.message);
+      } finally {
+        btn.disabled = false;
+        btn.textContent = "Send test";
+      }
+    }
+
     $("btn-refresh-movies").onclick = () => loadCatalog(false);
     $("btn-load-shows").onclick = loadShows;
+    document.querySelectorAll("#notify-pills .chip").forEach((b) => {
+      b.onclick = () => {
+        const k = b.dataset.nkey;
+        app.notify[k] = !app.notify[k];
+        renderNotifyPills();
+      };
+    });
+    $("btn-discord-save").onclick = () => saveDiscordUrl(false);
+    $("btn-discord-clear").onclick = () => saveDiscordUrl(true);
+    $("btn-discord-test").onclick = testDiscord;
     $("btn-save").onclick = saveConfig;
     $("btn-check").onclick = runCheck;
     $("btn-watch").onclick = toggleWatcher;

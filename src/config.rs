@@ -12,6 +12,39 @@ pub enum Mode {
     Checkout,
 }
 
+fn default_true() -> bool {
+    true
+}
+
+#[derive(Deserialize, Serialize, Clone, PartialEq)]
+pub struct NotifyEvents {
+    #[serde(default)]
+    pub on_pass: bool,
+    #[serde(default = "default_true")]
+    pub on_checkout: bool,
+    #[serde(default = "default_true")]
+    pub on_retry: bool,
+    #[serde(default = "default_true")]
+    pub on_warnings: bool,
+    #[serde(default = "default_true")]
+    pub on_release: bool,
+    #[serde(default)]
+    pub on_error: bool,
+}
+
+impl Default for NotifyEvents {
+    fn default() -> Self {
+        Self {
+            on_pass: false,
+            on_checkout: true,
+            on_retry: true,
+            on_warnings: true,
+            on_release: true,
+            on_error: false,
+        }
+    }
+}
+
 #[derive(Deserialize, Serialize, Clone)]
 pub struct Config {
     pub campaign: String,
@@ -42,6 +75,8 @@ pub struct Config {
     pub headless: bool,
     pub chrome: Option<PathBuf>,
     pub webhook_file: Option<PathBuf>,
+    #[serde(default)]
+    pub notify: NotifyEvents,
 }
 
 fn is_valid_key(s: &str) -> bool {
@@ -283,4 +318,15 @@ fn price_filter_bounds() {
     assert!(Config::allows_price(cfg.max_price, Some(600)));
     assert!(!Config::allows_price(cfg.max_price, Some(601)));
     assert!(!Config::allows_price(cfg.max_price, None));
+}
+
+#[test]
+fn notify_events_defaults() {
+    let cfg = example();
+    assert!(!cfg.notify.on_pass);
+    assert!(cfg.notify.on_checkout);
+    assert!(cfg.notify.on_retry);
+    assert!(cfg.notify.on_warnings);
+    assert!(cfg.notify.on_release);
+    assert!(!cfg.notify.on_error);
 }

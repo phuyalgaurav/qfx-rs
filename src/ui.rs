@@ -232,6 +232,8 @@ fn handle_conn(mut stream: TcpStream, app: &App) -> Result<()> {
         ("POST", "/api/watch/start") => api_watch_start(app, &req.body),
         ("POST", "/api/watch/stop") => api_watch_stop(app),
         ("GET", "/api/watch/status") => api_watch_status(app),
+        ("POST", "/api/discord/save") => api_discord_save(app, &req.body),
+        ("POST", "/api/discord/test") => api_discord_test(app, &req.body),
         _ => {
             return write_json(
                 &mut stream,
@@ -438,6 +440,68 @@ fn api_watch_status(app: &App) -> Result<Value> {
         "logs": logs,
         "saved_link": saved_link,
     }))
+}
+
+#[derive(Deserialize)]
+struct DiscordSaveReq {
+    #[serde(default)]
+    webhook_url: String,
+    #[serde(default)]
+    clear: bool,
+}
+
+fn default_webhook_path() -> PathBuf {
+    let home = std::env::var("HOME").unwrap_or_else(|_| ".".into());
+    PathBuf::from(home).join(".config/seatwatch/discord")
+}
+
+fn api_discord_save(app: &App, body: &[u8]) -> Result<Value> {
+    let req: DiscordSaveReq = serde_json::from_slice(body).context("invalid Discord request")?;
+    let (mut cfg, _) = load_or_example(&app.config_path)?;
+
+    if req.clear {
+        cfg.webhook_file = None;
+        cfg.save(&app.config_path)?;
+        return Ok(json!({
+            "ok": true,
+            "webhook_file": null,
+            "discord_configured": notify::hook(&cfg).ok().flatten().is_some(),
+        }));
+    }
+
+    let path = cfg
+        .webhook_file
+        .clone()
+        .unwrap_or_else(default_webhook_path);
+    notify::save_webhook(&path, &req.webhook_url)?;
+    cfg.webhook_file = Some(path.clone());
+    cfg.save(&app.config_path)?;
+
+    Ok(json!({
+        "ok": true,
+        "webhook_file": path.display().to_string(),
+        "discord_configured": true,
+    }))
+}
+
+#[derive(Deserialize, Default)]
+struct DiscordTestReq {
+    #[serde(default)]
+    config: Option<Config>,
+}
+
+fn api_discord_test(app: &App, body: &[u8]) -> Result<Value> {
+    let req: DiscordTestReq = if body.is_empty() {
+        DiscordTestReq::default()
+    } else {
+        serde_json::from_slice(body).context("invalid Discord test request")?
+    };
+    let cfg = match req.config {
+        Some(c) => c,
+        None => load_or_example(&app.config_path)?.0,
+    };
+    notify::test_ping(&cfg)?;
+    Ok(json!({ "ok": true }))
 }
 
 #[test]
