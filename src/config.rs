@@ -52,6 +52,8 @@ pub struct Config {
     pub movie_id: u32,
     #[serde(default)]
     pub watch_unreleased: bool,
+    #[serde(default)]
+    pub first_day_first_show: bool,
     pub city: String,
     pub city_id: u32,
     pub cinema: String,
@@ -329,4 +331,10 @@ fn notify_events_defaults() {
     assert!(cfg.notify.on_warnings);
     assert!(cfg.notify.on_release);
     assert!(!cfg.notify.on_error);
+}
+
+#[test]
+fn fdfs_default_false() {
+    let cfg = example();
+    assert!(!cfg.first_day_first_show);
 }

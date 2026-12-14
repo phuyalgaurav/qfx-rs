@@ -3,6 +3,7 @@ campaign = "doomsday-labim"
 movie = "Avengers: Doomsday"
 movie_id = 723
 # watch_unreleased = true # poll QFX until an unreleased movie opens for booking (movie_id can be 0)
+# first_day_first_show = true # automatically pick the earliest showtime on opening day
 city = "Kathmandu"
 city_id = 1
 cinema = "Labim Mall"

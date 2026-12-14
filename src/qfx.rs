@@ -570,6 +570,17 @@ pub fn fetch_seat_map(
     })
 }
 
+fn pick_earliest_time(times: &[String]) -> Result<Option<(String, NaiveTime)>> {
+    let mut best: Option<(String, NaiveTime)> = None;
+    for label in times {
+        let time = NaiveTime::parse_from_str(label, "%I:%M %p")?;
+        if best.as_ref().is_none_or(|(_, t)| time < *t) {
+            best = Some((label.clone(), time));
+        }
+    }
+    Ok(best)
+}
+
 pub fn scan(browser: &mut Browser, cfg: &Config, only_id: Option<&str>) -> Result<Option<Show>> {
     let mut resolved = cfg.clone();
     if resolved.movie_id == 0 && resolved.watch_unreleased {
@@ -609,11 +620,32 @@ pub fn scan(browser: &mut Browser, cfg: &Config, only_id: Option<&str>) -> Resul
             open_listing(browser, cfg)?;
         }
         let times = read_showtimes(browser, cfg, idx)?;
+        if times.is_empty() {
+            continue;
+        }
+
+        // In First Day First Show mode, only consider the earliest showtime on the first
+        // available day at this cinema (ignoring start/end window).
+        let candidates: Vec<(String, NaiveTime)> = if cfg.first_day_first_show {
+            match pick_earliest_time(&times)? {
+                Some(first) => vec![first],
+                None => continue,
+            }
+        } else {
+            let mut list = Vec::new();
+            for label in &times {
+                let time = NaiveTime::parse_from_str(label, "%I:%M %p")?;
+                if cfg.allows(time) && times.iter().filter(|s| *s == label).count() == 1 {
+                    list.push((label.clone(), time));
+                }
+            }
+            list
+        };
+
         let mut opened_map = false;
 
-        for label in &times {
-            let time = NaiveTime::parse_from_str(label, "%I:%M %p")?;
-            if !cfg.allows(time) || times.iter().filter(|s| *s == label).count() != 1 {
+        for (label, time) in &candidates {
+            if times.iter().filter(|s| *s == label).count() != 1 {
                 continue;
             }
 
@@ -642,7 +674,7 @@ pub fn scan(browser: &mut Browser, cfg: &Config, only_id: Option<&str>) -> Resul
                 body.contains(label) && body.contains(&cfg.movie),
                 "show details changed after opening seat map"
             );
-            if !cfg.date_ok(date) {
+            if !cfg.first_day_first_show && !cfg.date_ok(date) {
                 continue;
             }
 
@@ -684,10 +716,15 @@ pub fn scan(browser: &mut Browser, cfg: &Config, only_id: Option<&str>) -> Resul
                 return Ok(Some(Show {
                     id: schedule_id,
                     date,
-                    time,
+                    time: *time,
                     elements: matched,
                 }));
             }
+        }
+
+        // First day had shows at this cinema; don't spill into day 2 when FDFS is enabled.
+        if cfg.first_day_first_show {
+            break;
         }
     }
 
@@ -778,4 +815,17 @@ fn parse_seat_map_statuses() {
     assert_eq!(seats[1].status, "booked");
     assert_eq!(seats[2].label, "K-1");
     assert_eq!(seats[2].status, "vip");
+}
+
+#[test]
+fn fdfs_picks_earliest_showtime() {
+    let times = vec![
+        "06:00 PM".to_owned(),
+        "09:15 AM".to_owned(),
+        "12:30 PM".to_owned(),
+        "08:30 AM".to_owned(),
+    ];
+    let (label, t) = pick_earliest_time(&times).unwrap().unwrap();
+    assert_eq!(label, "08:30 AM");
+    assert_eq!(t, NaiveTime::from_hms_opt(8, 30, 0).unwrap());
 }
