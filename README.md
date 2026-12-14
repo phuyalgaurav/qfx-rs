@@ -84,3 +84,15 @@ tail -f .state/watch.log .state/errors.log
 ```
 
 Don't move the repo folder after installing (the plist points at `$PWD`). Re-run `install` after rebuilding, or `scripts/mac-service remove` to stop/uninstall it.
+
+## quirks / testing
+
+- If Cloudflare / QFX throws a human verification page, it bails out immediately. No captcha solving.
+- If a seat is VIP/blocked, multi-select, or ambiguous in the layout JSON, it skips it instead of guessing.
+- Only one `watch` process can hold `.state/<campaign>/running.lock` at a time.
+- QFX and Khalti change their frontend markup sometimes, so things might break randomly.
+
+```sh
+cargo test --locked
+cargo test --locked -- --include-ignored   # runs checkout flow against a local chrome fixture
+```
