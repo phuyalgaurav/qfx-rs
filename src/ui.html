@@ -559,7 +559,7 @@
         </div>
 
         <details>
-          <summary>Advanced settings &amp; Khalti</summary>
+          <summary>Advanced settings</summary>
           <div class="adv-body">
             <div class="row-3">
               <label class="field">Campaign ID <input type="text" id="campaign" /></label>
@@ -570,16 +570,9 @@
               <input type="checkbox" id="watch_unreleased" />
               <span>Allow watching unreleased movies (auto-detect movie ID when bookings open)</span>
             </label>
-            <div class="row-3">
+            <div class="row-2">
               <label class="field">Poll interval (s) <input type="number" id="interval_secs" min="30" /></label>
               <label class="field">Timeout (s) <input type="number" id="timeout_secs" min="5" max="180" /></label>
-              <label class="field">Source
-                <select id="watch-source">
-                  <option value="both">QFX + Khalti</option>
-                  <option value="qfx">QFX only</option>
-                  <option value="khalti">Khalti only</option>
-                </select>
-              </label>
             </div>
             <div class="row-3">
               <label class="field">Max attempts (1–2) <input type="number" id="max_attempts" min="1" max="2" /></label>
@@ -596,16 +589,6 @@
                 <label class="check"><input type="checkbox" id="headless" /><span>Headless</span></label>
                 <label class="check"><input type="checkbox" id="desktop" /><span>Desktop alert</span></label>
               </div>
-            </div>
-            <hr style="margin:4px 0;" />
-            <label class="check">
-              <input type="checkbox" id="khalti_enabled" />
-              <span>Enable Khalti Movies read-only check</span>
-            </label>
-            <div class="row-3" id="khalti-fields" style="display:none;">
-              <label class="field">Theatre ID <input type="text" id="khalti_theatre" /></label>
-              <label class="field">Theatre Name <input type="text" id="khalti_name" /></label>
-              <label class="field">Slug <input type="text" id="khalti_slug" /></label>
             </div>
           </div>
         </details>
@@ -808,16 +791,6 @@
       $("webhook_file").value = cfg.webhook_file || "";
       $("chrome").value = cfg.chrome || "";
 
-      if (cfg.khalti) {
-        $("khalti_enabled").checked = true;
-        $("khalti_theatre").value = cfg.khalti.theatre || "";
-        $("khalti_name").value = cfg.khalti.name || "";
-        $("khalti_slug").value = cfg.khalti.slug || "";
-      } else {
-        $("khalti_enabled").checked = false;
-      }
-      $("khalti-fields").style.display = $("khalti_enabled").checked ? "grid" : "none";
-
       populateCitiesAndCinemas(cfg.city || "Kathmandu", cfg.cinema || "Labim Mall");
       setMode(cfg.mode || "alert");
       renderSelectedDates();
@@ -868,11 +841,6 @@
         headless: $("headless").checked,
         chrome: $("chrome").value.trim() || null,
         webhook_file: $("webhook_file").value.trim() || null,
-        khalti: $("khalti_enabled").checked ? {
-          theatre: $("khalti_theatre").value.trim(),
-          name: $("khalti_name").value.trim(),
-          slug: $("khalti_slug").value.trim(),
-        } : null,
       };
     }
 
@@ -1290,7 +1258,7 @@
         const cfg = readConfig();
         const res = await api("/api/check", {
           method: "POST",
-          body: JSON.stringify({ config: cfg, source: $("watch-source").value }),
+          body: JSON.stringify({ config: cfg }),
         });
         (res.messages || []).forEach((m) => log("[check] " + m));
         toast(res.found ? "Selected seats are available!" : "No match right now");
@@ -1312,7 +1280,7 @@
           const cfg = readConfig();
           await api("/api/watch/start", {
             method: "POST",
-            body: JSON.stringify({ config: cfg, source: $("watch-source").value }),
+            body: JSON.stringify({ config: cfg }),
           });
           toast("Watcher started");
         }
@@ -1386,9 +1354,6 @@
     document.querySelectorAll("#mode-seg button").forEach((b) => {
       b.onclick = () => setMode(b.dataset.mode);
     });
-    $("khalti_enabled").onchange = () => {
-      $("khalti-fields").style.display = $("khalti_enabled").checked ? "grid" : "none";
-    };
 
     $("btn-add-date").onclick = () => {
       const val = $("date-picker").value;

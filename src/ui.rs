@@ -1,6 +1,6 @@
 use crate::browser::Browser;
 use crate::config::Config;
-use crate::{khalti, notify, qfx};
+use crate::{notify, qfx};
 use anyhow::{Context, Result, bail};
 use serde::Deserialize;
 use serde_json::{Value, json};
@@ -60,7 +60,6 @@ impl Drop for WatchProc {
 struct App {
     config_path: PathBuf,
     state_dir: PathBuf,
-    default_source: String,
     watcher: Mutex<WatchProc>,
 }
 
@@ -89,7 +88,6 @@ fn pipe_reader<R: Read + Send + 'static>(
 pub fn serve(
     config_path: PathBuf,
     state_dir: PathBuf,
-    source: &str,
     port: u16,
     open_browser: bool,
 ) -> Result<()> {
@@ -111,7 +109,6 @@ pub fn serve(
     let app = Arc::new(App {
         config_path,
         state_dir,
-        default_source: source.to_owned(),
         watcher: Mutex::new(WatchProc::new()),
     });
 
@@ -329,56 +326,40 @@ fn api_seats(body: &[u8]) -> Result<Value> {
 #[derive(Deserialize)]
 struct CheckReq {
     config: Config,
-    #[serde(default)]
-    source: Option<String>,
 }
 
 fn api_check(body: &[u8]) -> Result<Value> {
     let mut req: CheckReq = serde_json::from_slice(body).context("invalid check request")?;
     req.config.normalize_seats();
     req.config.validate()?;
-    let src = req.source.as_deref().unwrap_or("both");
 
     let mut messages = Vec::new();
     let mut found = false;
 
-    if src != "khalti" {
-        let mut browser = Browser::start(&req.config)?;
-        match qfx::scan(&mut browser, &req.config, None) {
-            Ok(Some(show)) => {
-                found = true;
+    let mut browser = Browser::start(&req.config)?;
+    match qfx::scan(&mut browser, &req.config, None) {
+        Ok(Some(show)) => {
+            found = true;
+            messages.push(format!(
+                "QFX: {} {} {} {} AVAILABLE (schedule {})",
+                req.config.cinema,
+                show.date,
+                show.time,
+                req.config.target_seats().join(", "),
+                show.id
+            ));
+        }
+        Ok(None) => {
+            if req.config.movie_id == 0 && req.config.watch_unreleased {
                 messages.push(format!(
-                    "QFX: {} {} {} {} AVAILABLE (schedule {})",
-                    req.config.cinema,
-                    show.date,
-                    show.time,
-                    req.config.target_seats().join(", "),
-                    show.id
+                    "QFX: {} is not open for booking yet (unreleased watcher active)",
+                    req.config.movie
                 ));
+            } else {
+                messages.push("QFX: no matching available seat right now".into());
             }
-            Ok(None) => {
-                if req.config.movie_id == 0 && req.config.watch_unreleased {
-                    messages.push(format!(
-                        "QFX: {} is not open for booking yet (unreleased watcher active)",
-                        req.config.movie
-                    ));
-                } else {
-                    messages.push("QFX: no matching available seat right now".into());
-                }
-            }
-            Err(err) => messages.push(format!("QFX error: {err:#}")),
         }
-    }
-
-    if src != "qfx" && req.config.khalti.is_some() {
-        match khalti::scan(&req.config) {
-            Ok(Some(msg)) => {
-                found = true;
-                messages.push(format!("Khalti: {msg}"));
-            }
-            Ok(None) => messages.push("Khalti: no matching seat right now".into()),
-            Err(err) => messages.push(format!("Khalti error: {err:#}")),
-        }
+        Err(err) => messages.push(format!("QFX error: {err:#}")),
     }
 
     Ok(json!({ "found": found, "messages": messages }))
@@ -388,8 +369,6 @@ fn api_check(body: &[u8]) -> Result<Value> {
 struct StartReq {
     #[serde(default)]
     config: Option<Config>,
-    #[serde(default)]
-    source: Option<String>,
 }
 
 fn api_watch_start(app: &App, body: &[u8]) -> Result<Value> {
@@ -406,7 +385,6 @@ fn api_watch_start(app: &App, body: &[u8]) -> Result<Value> {
         Config::load(&app.config_path)?;
     }
 
-    let source = req.source.unwrap_or_else(|| app.default_source.clone());
     let mut watcher = app.watcher.lock().unwrap();
     if let Some(pid) = watcher.is_running() {
         return Ok(json!({ "running": true, "pid": pid }));
@@ -418,17 +396,13 @@ fn api_watch_start(app: &App, body: &[u8]) -> Result<Value> {
         .arg(&app.config_path)
         .arg("--state")
         .arg(&app.state_dir)
-        .args(["--source", &source])
         .stdout(Stdio::piped())
         .stderr(Stdio::piped())
         .spawn()
         .context("failed to spawn watcher process")?;
 
     let pid = child.id();
-    push_log(
-        &watcher.logs,
-        format!("[ui] started watcher (pid {pid}, source={source})"),
-    );
+    push_log(&watcher.logs, format!("[ui] started watcher (pid {pid})"));
     if let Some(out) = child.stdout.take() {
         pipe_reader(out, Arc::clone(&watcher.logs), "");
     }

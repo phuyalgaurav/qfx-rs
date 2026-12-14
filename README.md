@@ -1,6 +1,6 @@
 # seatwatch
 
-Small rust tool I wrote because I got tired of manually refreshing QFX Cinemas (and Khalti) waiting for a specific seat at Labim Mall to open up.
+Small rust tool I wrote because I got tired of manually refreshing QFX Cinemas waiting for good seats at Labim Mall to open up.
 
 It launches local Chrome with a temp profile and talks to it directly over CDP (no playwright / chromedriver / node). When the seat you want shows up in your time window, it can either ping you on macOS/Discord or walk through QFX's guest checkout and drop the payment link so you can pay yourself. It never touches payment details.
 
@@ -29,22 +29,21 @@ Subcommands:
 
 - `validate`: checks `config.toml` and webhook URL offline
 - `doctor`: launches Chrome and pings the Discord webhook endpoint without posting
-- `check`: read-only scan of QFX / Khalti, doesn't click seats or write state
+- `check`: read-only scan of QFX, doesn't click seats or write state
 - `once`: runs one pass (stays running to watch the countdown if checkout triggers)
 - `watch`: loops every `interval_secs`
-- `ui`: opens a local web UI (`http://127.0.0.1:8787`, `--port` to change, `--no-open` to skip auto-opening) to pick a movie (including unreleased ones), browse available showtimes, click a seat on the map, and start/stop the watcher
+- `ui`: opens a local web UI (`http://127.0.0.1:8787`, `--port` to change, `--no-open` to skip auto-opening) to pick a movie (including unreleased ones), browse available showtimes, pick seats on the map, set a max price, and start/stop the watcher
 - `link`: prints the last saved checkout URL from `.state/<campaign>/checkout.url`
 
-You can pass `--config PATH`, `--state DIR`, or `--source both|qfx|khalti` to any command, e.g. `./target/release/seatwatch check --source qfx`.
+You can pass `--config PATH` or `--state DIR` to any command, e.g. `./target/release/seatwatch check --config config.toml`.
 
 ## config notes
 
-Look at [example.toml](example.toml) for all fields. Keep `[khalti]` at the bottom if you use it, or delete that section completely to only check QFX.
+Look at [example.toml](example.toml) for all fields:
 
 - `movie_id` and `city_id`: grab them from QFX's booking URL, e.g. `/now-showing-booking/723/1/` -> `723` and `1`. Make sure `movie`, `city`, and `cinema` match the text shown on the page. If the movie isn't out yet, set `movie_id = 0` and `watch_unreleased = true` so it polls QFX until bookings open.
-- `seat`: format like `"J-8"`. Some QFX halls number rows right-to-left; the scraper reads `sl_col_num` from the seat-layout JSON so it clicks the right cell.
-- `start` / `end` / `dates`: 24h inclusive window (`18:00` to `19:00`). Empty `dates = []` checks all listed dates.
-- `[khalti]`: grab the `theatre` query param and the slug after `:` in a seat-map URL. Khalti is read-only and just sends you a link to sign in and book.
+- `seat` / `seats`: format like `seat = "J-8"`, or `seats = ["J-8", "J-9"]` for up to 6 seats. Some QFX halls number rows right-to-left; the scraper reads `sl_col_num` from the seat-layout JSON so it clicks the right cell.
+- `start` / `end` / `dates` / `max_price`: 24h inclusive window (`18:00` to `19:00`). Empty `dates = []` checks all listed dates. Optional `max_price` caps ticket price in NPR per seat.
 
 ## checkout mode
 
@@ -91,7 +90,7 @@ Don't move the repo folder after installing (the plist points at `$PWD`). Re-run
 - If Cloudflare / QFX throws a human verification page, it bails out immediately. No captcha solving.
 - If a seat is VIP/blocked, multi-select, or ambiguous in the layout JSON, it skips it instead of guessing.
 - Only one `watch` process can hold `.state/<campaign>/running.lock` at a time.
-- QFX and Khalti change their frontend markup sometimes, so things might break randomly.
+- QFX changes their frontend markup sometimes, so things might break randomly.
 
 ```sh
 cargo test --locked

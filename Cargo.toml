@@ -3,11 +3,11 @@ name = "seatwatch"
 version = "0.1.0"
 edition = "2024"
 authors = ["Gaurav Phuyal"]
-description = "Watch a specific cinema seat on QFX Cinemas and Khalti Movies in Nepal"
+description = "Watch specific cinema seats on QFX Cinemas in Nepal"
 readme = "README.md"
 repository = "https://github.com/phuyalgaurav/seatwatch"
 license = "MIT"
-keywords = ["cinema", "qfx", "khalti", "cli", "cdp"]
+keywords = ["cinema", "qfx", "cli", "cdp"]
 categories = ["command-line-utilities"]
 
 [dependencies]

@@ -23,9 +23,3 @@ desktop = true
 headless = true
 # chrome = "/path/to/chrome"
 # webhook_file = "/absolute/path/to/discord"
-
-# Omit [khalti] if you only want to watch QFX directly.
-[khalti]
-theatre = "etvSk5xJN9kdkTWBUpyDGU"
-name = "QFX Labim"
-slug = "qfx-labim"

@@ -13,15 +13,6 @@ pub enum Mode {
 }
 
 #[derive(Deserialize, Serialize, Clone)]
-#[serde(deny_unknown_fields)]
-pub struct Partner {
-    pub theatre: String,
-    pub name: String,
-    pub slug: String,
-}
-
-#[derive(Deserialize, Serialize, Clone)]
-#[serde(deny_unknown_fields)]
 pub struct Config {
     pub campaign: String,
     pub movie: String,
@@ -51,7 +42,6 @@ pub struct Config {
     pub headless: bool,
     pub chrome: Option<PathBuf>,
     pub webhook_file: Option<PathBuf>,
-    pub khalti: Option<Partner>,
 }
 
 fn is_valid_key(s: &str) -> bool {
@@ -180,13 +170,6 @@ impl Config {
             self.mode == Mode::Alert || self.accept_terms,
             "checkout mode requires accept_terms = true"
         );
-
-        if let Some(k) = &self.khalti {
-            ensure!(
-                is_valid_key(&k.theatre) && is_valid_key(&k.slug) && !k.name.is_empty(),
-                "invalid [khalti] config"
-            );
-        }
 
         Ok(())
     }

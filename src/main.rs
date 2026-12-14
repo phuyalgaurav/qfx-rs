@@ -1,13 +1,12 @@
 mod browser;
 mod checkout;
 mod config;
-mod khalti;
 mod notify;
 mod qfx;
 mod state;
 mod ui;
 
-use anyhow::{Result, bail, ensure};
+use anyhow::{Result, ensure};
 use browser::Browser;
 use clap::{Parser, ValueEnum};
 use config::{Config, Mode};
@@ -35,24 +34,14 @@ enum Action {
     Ui,
 }
 
-#[derive(ValueEnum, Clone, Copy, PartialEq)]
-enum Source {
-    Both,
-    Qfx,
-    Khalti,
-}
-
 #[derive(Parser)]
-#[command(version, about = "Watch a specific seat at a Nepal cinema")]
+#[command(version, about = "Watch seats at QFX Cinemas")]
 struct Args {
     #[arg(value_enum)]
     action: Action,
 
     #[arg(short, long, default_value = "config.toml")]
     config: PathBuf,
-
-    #[arg(long, value_enum, default_value = "both")]
-    source: Source,
 
     #[arg(long, default_value = ".state")]
     state: PathBuf,
@@ -150,59 +139,10 @@ fn run_qfx(cfg: &Config, state: &State, read_only: bool) -> Result<()> {
     Ok(())
 }
 
-fn run_khalti(cfg: &Config, state: &State, read_only: bool) -> Result<()> {
-    if !read_only
-        && (state.seen("khalti-alert") || state.seen("attempt-1") || state.seen("qfx-alert"))
-    {
-        return Ok(());
-    }
-
-    if let Some(msg) = khalti::scan(cfg)? {
-        if read_only {
-            println!("{msg}");
-        } else {
-            notify::send(cfg, &msg, None)?;
-            state.store("khalti-alert", "sent")?;
-        }
-    }
-
-    Ok(())
-}
-
-fn run_pass(args: &Args, cfg: &Config, state: &State) -> Result<()> {
-    let read_only = args.action == Action::Check;
-    let mut had_error = false;
-
-    type SourceFn = fn(&Config, &State, bool) -> Result<()>;
-    let sources: [(&str, SourceFn); 2] = [("qfx", run_qfx), ("khalti", run_khalti)];
-
-    for (name, runner) in sources {
-        if (name == "qfx" && args.source == Source::Khalti)
-            || (name == "khalti" && args.source == Source::Qfx)
-        {
-            continue;
-        }
-        if let Err(err) = runner(cfg, state, read_only) {
-            had_error = true;
-            eprintln!("{name}: {err:#}");
-        }
-    }
-
-    if had_error {
-        bail!("one or more sources failed");
-    }
-    Ok(())
-}
-
 fn main() -> Result<()> {
     let args = Args::parse();
     if args.action == Action::Ui {
-        let src = match args.source {
-            Source::Both => "both",
-            Source::Qfx => "qfx",
-            Source::Khalti => "khalti",
-        };
-        return ui::serve(args.config, args.state, src, args.port, !args.no_open);
+        return ui::serve(args.config, args.state, args.port, !args.no_open);
     }
 
     let cfg = Config::load(&args.config)?;
@@ -228,7 +168,7 @@ fn main() -> Result<()> {
             return Ok(());
         }
         Action::Check => {
-            return run_pass(&args, &cfg, &State(campaign_dir));
+            return run_qfx(&cfg, &State(campaign_dir), true);
         }
         Action::Once | Action::Watch => {}
     }
@@ -254,12 +194,12 @@ fn main() -> Result<()> {
         );
 
         println!("{} | {}", chrono::Utc::now(), current.movie);
-        let res = run_pass(&args, &current, &state);
+        let res = run_qfx(&current, &state, false);
         if args.action == Action::Once {
             return res;
         }
         if let Err(err) = res {
-            eprintln!("{err}");
+            eprintln!("qfx: {err:#}");
         }
         sleep(Duration::from_secs(current.interval_secs));
     }
