@@ -56,6 +56,7 @@ pub struct SeatCell {
     pub col_num: u64,
     pub status: String,
     pub category: String,
+    pub price: Option<u32>,
 }
 
 #[derive(Debug, Clone, Serialize)]
@@ -76,7 +77,31 @@ pub struct Show {
     pub elements: Vec<(String, String)>,
 }
 
-fn find_available_seat(layout: &Value, seat: &str) -> Result<Option<String>> {
+fn extract_price(rec: &Value) -> Option<u32> {
+    let raw = rec
+        .get("seat_price")
+        .or_else(|| {
+            rec["rate_card_group"]
+                .as_array()
+                .and_then(|a| a.first())
+                .and_then(|r| r.get("rc_total_amount"))
+        })
+        .or_else(|| rec["posSeatPrice"].get("seat_price"))?;
+
+    if let Some(n) = raw.as_u64() {
+        Some(n as u32)
+    } else if let Some(f) = raw.as_f64() {
+        (f >= 0.0).then_some(f.round() as u32)
+    } else {
+        raw.as_str().and_then(|s| s.trim().parse::<u32>().ok())
+    }
+}
+
+fn find_available_seat(
+    layout: &Value,
+    seat: &str,
+    max_price: Option<u32>,
+) -> Result<Option<(String, Option<u32>)>> {
     let records = layout["Records"]
         .as_array()
         .context("missing Records array in seat layout")?;
@@ -100,6 +125,11 @@ fn find_available_seat(layout: &Value, seat: &str) -> Result<Option<String>> {
         return Ok(None);
     }
 
+    let price = extract_price(rec);
+    if !Config::allows_price(max_price, price) {
+        return Ok(None);
+    }
+
     // QFX rows sometimes run right-to-left, so we index into the row table via sl_col_num
     // and double check both total column count and the clickable seat icon
     let row_label = quote(seat.split_once('-').context("missing row prefix")?.0);
@@ -118,14 +148,17 @@ fn find_available_seat(layout: &Value, seat: &str) -> Result<Option<String>> {
             .context("missing seat icon url")?,
     );
 
-    Ok(Some(format!(
-        r#"(() => {{
+    Ok(Some((
+        format!(
+            r#"(() => {{
   const rows = all('.seat_plan .seat_cell span').filter(e => text(e) === {row_label});
   if (rows.length !== 1) return null;
   const cells = rows[0].closest('tr').querySelector('table').rows[0].cells;
   const img = cells[{col} - 1]?.querySelector('img');
   return cells.length === {row_width} && img && getComputedStyle(img).cursor === 'pointer' && img.src.endsWith({icon}) ? img : null;
 }})()"#
+        ),
+        price,
     )))
 }
 
@@ -357,8 +390,9 @@ pub fn parse_seat_map(layout: &Value) -> Result<Vec<SeatCell>> {
             "available"
         };
 
-        let category = rec["srt_seat_type_name"]
+        let category = rec["sst_seat_type"]
             .as_str()
+            .or_else(|| rec["srt_seat_type_name"].as_str())
             .or_else(|| rec["seat_type_name"].as_str())
             .unwrap_or("Standard")
             .to_owned();
@@ -371,6 +405,7 @@ pub fn parse_seat_map(layout: &Value) -> Result<Vec<SeatCell>> {
             col_num,
             status: status.to_owned(),
             category,
+            price: extract_price(rec),
         });
     }
 
@@ -607,11 +642,16 @@ pub fn scan(browser: &mut Browser, cfg: &Config, only_id: Option<&str>) -> Resul
             }
 
             let mut matched = Vec::with_capacity(wanted_seats.len());
+            let mut prices = Vec::with_capacity(wanted_seats.len());
             for seat_code in &wanted_seats {
-                if let Some(element) = find_available_seat(&layout, seat_code)?
+                if let Some((element, price)) =
+                    find_available_seat(&layout, seat_code, cfg.max_price)?
                     && browser.eval(&format!("!!{element}"))? == true
                 {
                     matched.push((seat_code.clone(), element));
+                    if let Some(p) = price {
+                        prices.push(p);
+                    }
                 } else {
                     matched.clear();
                     break;
@@ -619,8 +659,13 @@ pub fn scan(browser: &mut Browser, cfg: &Config, only_id: Option<&str>) -> Resul
             }
 
             if matched.len() == wanted_seats.len() {
+                let price_note = if prices.is_empty() {
+                    String::new()
+                } else {
+                    format!(", NPR {}", prices.iter().sum::<u32>())
+                };
                 println!(
-                    "QFX: {} {} {} {} available ({schedule_id})",
+                    "QFX: {} {} {} {} available ({schedule_id}{price_note})",
                     cfg.cinema,
                     date,
                     time,
@@ -655,11 +700,23 @@ fn reversed_row() {
         }]
     });
 
-    let js = find_available_seat(&layout, "J-8").unwrap().unwrap();
+    let (js, price) = find_available_seat(&layout, "J-8", None).unwrap().unwrap();
     assert!(js.contains("cells[7 - 1]"));
+    assert_eq!(price, None);
+
+    layout["Records"][0]["seat_price"] = 650.into();
+    assert!(
+        find_available_seat(&layout, "J-8", Some(600))
+            .unwrap()
+            .is_none()
+    );
+    let (_, found_price) = find_available_seat(&layout, "J-8", Some(650))
+        .unwrap()
+        .unwrap();
+    assert_eq!(found_price, Some(650));
 
     layout["Records"][0]["is_booking_done"] = true.into();
-    assert!(find_available_seat(&layout, "J-8").unwrap().is_none());
+    assert!(find_available_seat(&layout, "J-8", None).unwrap().is_none());
 }
 
 #[test]
@@ -675,7 +732,8 @@ fn parse_seat_map_statuses() {
                 "is_booking_done": false,
                 "isVipReserved": false,
                 "covidBlocked": false,
-                "srt_seat_type_name": "Platinum"
+                "sst_seat_type": "PREMIUM",
+                "seat_price": 1200
             },
             {
                 "sl_seat_name": "J9",
@@ -704,7 +762,8 @@ fn parse_seat_map_statuses() {
     assert_eq!(seats.len(), 3);
     assert_eq!(seats[0].label, "J-8");
     assert_eq!(seats[0].status, "available");
-    assert_eq!(seats[0].category, "Platinum");
+    assert_eq!(seats[0].category, "PREMIUM");
+    assert_eq!(seats[0].price, Some(1200));
     assert_eq!(seats[1].label, "J-9");
     assert_eq!(seats[1].status, "booked");
     assert_eq!(seats[2].label, "K-1");

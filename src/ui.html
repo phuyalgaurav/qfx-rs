@@ -349,6 +349,12 @@
       color: #92400e;
       cursor: not-allowed;
     }
+    .seat.over-budget {
+      background: #f3f4f6;
+      border-color: #cbd5e1;
+      color: #64748b;
+      border-style: dashed;
+    }
     .seat.empty { visibility: hidden; pointer-events: none; }
 
     .legend {
@@ -366,6 +372,7 @@
     .sw.sel { background: var(--red); border-color: var(--red); }
     .sw.bk { background: #e5e7eb; border-color: #d1d5db; }
     .sw.vp { background: #fef3c7; border-color: #fcd34d; }
+    .sw.ob { background: #f3f4f6; border-color: #94a3b8; border-style: dashed; }
 
     /* Advanced drawer */
     details {
@@ -505,7 +512,7 @@
         <div class="chips" id="date-tabs" style="margin-bottom: 8px;"></div>
         <div class="chips" id="time-chips" style="margin-bottom: 10px;"></div>
 
-        <div class="row-3">
+        <div class="row-2">
           <label class="field">
             From (24h)
             <input type="time" id="start" />
@@ -513,6 +520,13 @@
           <label class="field">
             To (24h)
             <input type="time" id="end" />
+          </label>
+        </div>
+        <div class="gap"></div>
+        <div class="row-2">
+          <label class="field">
+            Max price per seat (NPR, optional)
+            <input type="number" id="max_price" min="1" step="50" placeholder="No limit" />
           </label>
           <label class="field">
             Date filter (optional)
@@ -623,6 +637,7 @@
             <button class="sm" id="btn-clear-seats">Clear</button>
           </div>
         </div>
+        <div class="sub" id="price-summary" style="margin-bottom: 8px; display: none;"></div>
 
         <div class="seat-stage">
           <div class="screen">SCREEN</div>
@@ -632,6 +647,7 @@
             <span><i class="sw sel"></i>Selected</span>
             <span><i class="sw bk"></i>Booked</span>
             <span><i class="sw vp"></i>VIP / Blocked</span>
+            <span id="legend-ob" style="display:none;"><i class="sw ob"></i>Over max price</span>
           </div>
         </div>
       </section>
@@ -779,6 +795,7 @@
       $("city_id").value = cfg.city_id || 1;
       $("start").value = cfg.start || "18:00";
       $("end").value = cfg.end || "19:00";
+      $("max_price").value = cfg.max_price != null ? cfg.max_price : "";
       $("interval_secs").value = cfg.interval_secs ?? 120;
       $("timeout_secs").value = cfg.timeout_secs ?? 60;
       $("max_attempts").value = Math.min(2, Math.max(1, cfg.max_attempts ?? 2));
@@ -822,6 +839,9 @@
         .map((s) => parseInt(s.trim(), 10))
         .filter((n) => !Number.isNaN(n) && n >= 0);
 
+      const maxPriceRaw = $("max_price").value.trim();
+      const maxPrice = maxPriceRaw ? parseInt(maxPriceRaw, 10) : null;
+
       return {
         campaign: $("campaign").value.trim() || slugify(movieTitle + "-" + $("cinema-select").value) || "watch-1",
         movie: movieTitle,
@@ -835,6 +855,7 @@
         start: $("start").value.trim(),
         end: $("end").value.trim(),
         dates: (app.cfg && app.cfg.dates) ? app.cfg.dates : [],
+        max_price: (maxPrice && !Number.isNaN(maxPrice) && maxPrice > 0) ? maxPrice : null,
         interval_secs: parseInt($("interval_secs").value || "120", 10),
         timeout_secs: parseInt($("timeout_secs").value || "60", 10),
         max_attempts: Math.min(2, Math.max(1, parseInt($("max_attempts").value || "2", 10))),
@@ -1039,11 +1060,35 @@
       const rowsEl = $("seat-rows");
       rowsEl.innerHTML = "";
       const chosenSet = new Set(app.selectedSeats);
+      const maxPriceRaw = $("max_price").value.trim();
+      const maxPrice = maxPriceRaw ? parseInt(maxPriceRaw, 10) : null;
+      const hasBudget = !!(maxPrice && !Number.isNaN(maxPrice) && maxPrice > 0);
+      $("legend-ob").style.display = (hasBudget && app.liveSeatMap) ? "inline-flex" : "none";
+      const priceSummary = $("price-summary");
 
       if (app.liveSeatMap && app.liveSeatMap.seats && app.liveSeatMap.seats.length) {
         const m = app.liveSeatMap;
-        const avail = m.seats.filter((s) => s.status === "available").length;
-        $("seat-map-meta").textContent = `${m.cinema} · ${m.date} ${m.time} · ${avail} available`;
+        const avail = m.seats.filter((s) => s.status === "available" && (!hasBudget || (s.price != null && s.price <= maxPrice))).length;
+        $("seat-map-meta").textContent = `${m.cinema} · ${m.date} ${m.time} · ${avail} available` + (hasBudget ? ` (<= NPR ${maxPrice})` : "");
+
+        const tiers = new Map();
+        let selectedTotal = 0;
+        let selectedPriced = 0;
+        for (const s of m.seats) {
+          if (s.price != null && !tiers.has(s.category)) tiers.set(s.category, s.price);
+          if (chosenSet.has(s.label) && s.price != null) {
+            selectedTotal += s.price;
+            selectedPriced += 1;
+          }
+        }
+        if (tiers.size > 0) {
+          const tierText = [...tiers.entries()].map(([k, v]) => `${k}: NPR ${v}`).join(" · ");
+          const totText = selectedPriced > 0 ? `  |  Selected total: NPR ${selectedTotal}` : "";
+          priceSummary.textContent = tierText + totText;
+          priceSummary.style.display = "block";
+        } else {
+          priceSummary.style.display = "none";
+        }
 
         const byRow = new Map();
         let maxCol = 0;
@@ -1070,10 +1115,13 @@
               btn.className = "seat empty";
             } else {
               const isSel = chosenSet.has(seat.label);
+              const overBudget = hasBudget && seat.status === "available" && (seat.price == null || seat.price > maxPrice);
               btn.textContent = seat.label.split("-")[1] || seat.name;
-              btn.className = "seat " + seat.status + (isSel ? " selected" : "");
-              btn.title = `${seat.label} · ${seat.category} · ${seat.status}`;
-              if (seat.status !== "available" && !isSel) {
+              btn.className = "seat " + seat.status + (overBudget ? " over-budget" : "") + (isSel ? " selected" : "");
+              const priceLabel = seat.price != null ? ` · NPR ${seat.price}` : "";
+              const overNote = overBudget ? ` (over max NPR ${maxPrice})` : "";
+              btn.title = `${seat.label} · ${seat.category}${priceLabel} · ${seat.status}${overNote}`;
+              if ((seat.status !== "available" || overBudget) && !isSel) {
                 btn.disabled = true;
               } else {
                 btn.onclick = () => toggleSeat(seat.label);
@@ -1089,6 +1137,11 @@
           rowsEl.appendChild(rowDiv);
         }
         return;
+      }
+
+      priceSummary.style.display = hasBudget ? "block" : "none";
+      if (hasBudget) {
+        priceSummary.textContent = `Price filter active: only seats <= NPR ${maxPrice} will match.`;
       }
 
       const rtl = $("rtl-toggle").checked;
@@ -1363,6 +1416,7 @@
       renderSeatMap();
     };
     $("rtl-toggle").onchange = renderSeatMap;
+    $("max_price").oninput = renderSeatMap;
     $("btn-template").onclick = () => {
       app.liveSeatMap = null;
       renderSeatMap();

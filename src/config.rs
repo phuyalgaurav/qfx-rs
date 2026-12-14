@@ -37,6 +37,8 @@ pub struct Config {
     pub start: String,
     pub end: String,
     pub dates: Vec<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub max_price: Option<u32>,
     pub interval_secs: u64,
     pub timeout_secs: u64,
     pub max_attempts: u8,
@@ -160,6 +162,9 @@ impl Config {
         for d in &self.dates {
             NaiveDate::parse_from_str(d, "%Y-%m-%d")?;
         }
+        if let Some(limit) = self.max_price {
+            ensure!(limit > 0, "max_price must be > 0");
+        }
 
         ensure!(
             self.interval_secs >= 30 && (5..=180).contains(&self.timeout_secs),
@@ -201,6 +206,13 @@ impl Config {
 
     pub fn date_ok(&self, d: NaiveDate) -> bool {
         self.dates.is_empty() || self.dates.contains(&d.to_string())
+    }
+
+    pub fn allows_price(max_price: Option<u32>, price: Option<u32>) -> bool {
+        match max_price {
+            None => true,
+            Some(limit) => price.is_some_and(|p| p <= limit),
+        }
     }
 }
 
@@ -271,4 +283,21 @@ fn multi_seat_validation() {
         .map(String::from)
         .collect();
     assert!(cfg.validate().is_err());
+}
+
+#[test]
+fn price_filter_bounds() {
+    let mut cfg = example();
+    assert!(Config::allows_price(cfg.max_price, Some(1200)));
+    assert!(Config::allows_price(cfg.max_price, None));
+
+    cfg.max_price = Some(0);
+    assert!(cfg.validate().is_err());
+
+    cfg.max_price = Some(600);
+    assert!(cfg.validate().is_ok());
+    assert!(Config::allows_price(cfg.max_price, Some(450)));
+    assert!(Config::allows_price(cfg.max_price, Some(600)));
+    assert!(!Config::allows_price(cfg.max_price, Some(601)));
+    assert!(!Config::allows_price(cfg.max_price, None));
 }

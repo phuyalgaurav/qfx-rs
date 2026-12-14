@@ -10,6 +10,7 @@ seat = "J-8"
 start = "18:00"
 end = "19:00"
 dates = [] # YYYY-MM-DD, leave empty for any listed date
+# max_price = 650 # optional max ticket price in NPR per seat
 interval_secs = 120
 timeout_secs = 60
 max_attempts = 2
