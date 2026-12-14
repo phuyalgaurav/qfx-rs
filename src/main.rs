@@ -5,6 +5,7 @@ mod khalti;
 mod notify;
 mod qfx;
 mod state;
+mod ui;
 
 use anyhow::{Result, bail, ensure};
 use browser::Browser;
@@ -30,6 +31,8 @@ enum Action {
     Watch,
     /// Print the last saved checkout URL (may be expired)
     Link,
+    /// Launch local web GUI for picking movie, showtime, seat and watcher settings
+    Ui,
 }
 
 #[derive(ValueEnum, Clone, Copy, PartialEq)]
@@ -53,6 +56,14 @@ struct Args {
 
     #[arg(long, default_value = ".state")]
     state: PathBuf,
+
+    /// Port for the local web GUI (`seatwatch ui`)
+    #[arg(long, default_value_t = 8787)]
+    port: u16,
+
+    /// Don't auto-open the browser when starting `seatwatch ui`
+    #[arg(long)]
+    no_open: bool,
 }
 
 fn run_qfx(cfg: &Config, state: &State, read_only: bool) -> Result<()> {
@@ -184,10 +195,20 @@ fn run_pass(args: &Args, cfg: &Config, state: &State) -> Result<()> {
 
 fn main() -> Result<()> {
     let args = Args::parse();
+    if args.action == Action::Ui {
+        let src = match args.source {
+            Source::Both => "both",
+            Source::Qfx => "qfx",
+            Source::Khalti => "khalti",
+        };
+        return ui::serve(args.config, args.state, src, args.port, !args.no_open);
+    }
+
     let cfg = Config::load(&args.config)?;
     let campaign_dir = args.state.join(&cfg.campaign);
 
     match args.action {
+        Action::Ui => unreachable!(),
         Action::Link => {
             println!("{}", fs::read_to_string(campaign_dir.join("checkout.url"))?);
             return Ok(());
