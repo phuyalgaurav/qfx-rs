@@ -76,7 +76,10 @@ fn open_listing(browser: &mut Browser, cfg: &Config) -> Result<usize> {
     )?;
 
     let body = browser.text()?;
-    ensure!(body.contains(&cfg.movie), "QFX page doesn't match configured movie");
+    ensure!(
+        body.contains(&cfg.movie),
+        "QFX page doesn't match configured movie"
+    );
 
     if body.contains("No shows found") {
         return Ok(0);

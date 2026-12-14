@@ -1,8 +1,8 @@
 use crate::browser::{Browser, pause, quote};
-use crate::notify;
-use crate::state::State;
 use crate::config::Config;
+use crate::notify;
 use crate::qfx::Show;
+use crate::state::State;
 use anyhow::{Result, bail, ensure};
 use regex::Regex;
 use std::time::Instant;

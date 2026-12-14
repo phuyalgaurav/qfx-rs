@@ -162,8 +162,7 @@ fn run_pass(args: &Args, cfg: &Config, state: &State) -> Result<()> {
     let mut had_error = false;
 
     type SourceFn = fn(&Config, &State, bool) -> Result<()>;
-    let sources: [(&str, SourceFn); 2] =
-        [("qfx", run_qfx), ("khalti", run_khalti)];
+    let sources: [(&str, SourceFn); 2] = [("qfx", run_qfx), ("khalti", run_khalti)];
 
     for (name, runner) in sources {
         if (name == "qfx" && args.source == Source::Khalti)

@@ -130,7 +130,8 @@ impl Browser {
             "method": method,
             "params": params,
         });
-        self.socket.send(Message::Text(payload.to_string().into()))?;
+        self.socket
+            .send(Message::Text(payload.to_string().into()))?;
 
         let started = Instant::now();
         while started.elapsed() < self.timeout {
@@ -140,10 +141,7 @@ impl Browser {
             }
             let val: Value = serde_json::from_str(msg.to_text()?)?;
             if val["id"] == self.next_id {
-                ensure!(
-                    val.get("error").is_none(),
-                    "CDP command failed: {method}"
-                );
+                ensure!(val.get("error").is_none(), "CDP command failed: {method}");
                 return Ok(val["result"].clone());
             }
 
