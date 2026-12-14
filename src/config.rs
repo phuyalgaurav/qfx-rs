@@ -75,7 +75,10 @@ impl Config {
         normalized.seat = normalized.seat.to_ascii_uppercase();
         normalized.validate()?;
         let body = toml::to_string_pretty(&normalized)?;
-        let parent = path.parent().filter(|p| !p.as_os_str().is_empty()).unwrap_or(Path::new("."));
+        let parent = path
+            .parent()
+            .filter(|p| !p.as_os_str().is_empty())
+            .unwrap_or(Path::new("."));
         let mut tmp = tempfile::NamedTempFile::new_in(parent)?;
         tmp.write_all(body.as_bytes())?;
         tmp.persist(path)?;

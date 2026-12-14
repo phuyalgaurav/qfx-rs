@@ -32,6 +32,7 @@ Subcommands:
 - `check`: read-only scan of QFX / Khalti, doesn't click seats or write state
 - `once`: runs one pass (stays running to watch the countdown if checkout triggers)
 - `watch`: loops every `interval_secs`
+- `ui`: opens a local web UI (`http://127.0.0.1:8787`, `--port` to change, `--no-open` to skip auto-opening) to pick a movie (including unreleased ones), browse available showtimes, click a seat on the map, and start/stop the watcher
 - `link`: prints the last saved checkout URL from `.state/<campaign>/checkout.url`
 
 You can pass `--config PATH`, `--state DIR`, or `--source both|qfx|khalti` to any command, e.g. `./target/release/seatwatch check --source qfx`.
@@ -40,7 +41,7 @@ You can pass `--config PATH`, `--state DIR`, or `--source both|qfx|khalti` to an
 
 Look at [example.toml](example.toml) for all fields. Keep `[khalti]` at the bottom if you use it, or delete that section completely to only check QFX.
 
-- `movie_id` and `city_id`: grab them from QFX's booking URL, e.g. `/now-showing-booking/723/1/` -> `723` and `1`. Make sure `movie`, `city`, and `cinema` match the text shown on the page.
+- `movie_id` and `city_id`: grab them from QFX's booking URL, e.g. `/now-showing-booking/723/1/` -> `723` and `1`. Make sure `movie`, `city`, and `cinema` match the text shown on the page. If the movie isn't out yet, set `movie_id = 0` and `watch_unreleased = true` so it polls QFX until bookings open.
 - `seat`: format like `"J-8"`. Some QFX halls number rows right-to-left; the scraper reads `sl_col_num` from the seat-layout JSON so it clicks the right cell.
 - `start` / `end` / `dates`: 24h inclusive window (`18:00` to `19:00`). Empty `dates = []` checks all listed dates.
 - `[khalti]`: grab the `theatre` query param and the slug after `:` in a seat-map URL. Khalti is read-only and just sends you a link to sign in and book.

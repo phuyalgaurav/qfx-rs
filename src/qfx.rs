@@ -208,7 +208,10 @@ pub fn discover_movie_id(browser: &mut Browser, cfg: &Config) -> Result<Option<u
 fn split_seat_label(raw: &str) -> (String, String) {
     let trimmed = raw.trim();
     if let Some((row, num)) = trimmed.split_once('-') {
-        return (row.to_ascii_uppercase(), format!("{}-{}", row.to_ascii_uppercase(), num));
+        return (
+            row.to_ascii_uppercase(),
+            format!("{}-{}", row.to_ascii_uppercase(), num),
+        );
     }
     let split_at = trimmed
         .find(|c: char| c.is_ascii_digit())
@@ -377,8 +380,8 @@ pub fn list_shows(browser: &mut Browser, cfg: &Config) -> Result<Vec<DateShows>>
   const block = after.split('Select Language')[0] || '';
   return block.split('\n').map(s => s.trim()).filter(s => s.length > 1 && !/^all$/i.test(s));
 })()"#;
-        let cinemas: Vec<String> = serde_json::from_value(browser.eval(cinemas_js)?)
-            .unwrap_or_default();
+        let cinemas: Vec<String> =
+            serde_json::from_value(browser.eval(cinemas_js)?).unwrap_or_default();
 
         let times = read_showtimes(browser, cfg, idx)?;
         let label = date_labels

@@ -73,7 +73,11 @@ fn push_log(logs: &Arc<Mutex<VecDeque<String>>>, line: impl Into<String>) {
     }
 }
 
-fn pipe_reader<R: Read + Send + 'static>(reader: R, logs: Arc<Mutex<VecDeque<String>>>, prefix: &'static str) {
+fn pipe_reader<R: Read + Send + 'static>(
+    reader: R,
+    logs: Arc<Mutex<VecDeque<String>>>,
+    prefix: &'static str,
+) {
     thread::spawn(move || {
         let br = BufReader::new(reader);
         for line in br.lines().map_while(Result::ok) {
@@ -82,7 +86,13 @@ fn pipe_reader<R: Read + Send + 'static>(reader: R, logs: Arc<Mutex<VecDeque<Str
     });
 }
 
-pub fn serve(config_path: PathBuf, state_dir: PathBuf, source: &str, port: u16, open_browser: bool) -> Result<()> {
+pub fn serve(
+    config_path: PathBuf,
+    state_dir: PathBuf,
+    source: &str,
+    port: u16,
+    open_browser: bool,
+) -> Result<()> {
     let addr = format!("127.0.0.1:{port}");
     let listener = TcpListener::bind(&addr)
         .with_context(|| format!("could not bind local UI server on {addr}"))?;
@@ -179,7 +189,12 @@ fn read_request(stream: &mut TcpStream) -> Result<HttpRequest> {
     Ok(HttpRequest { method, path, body })
 }
 
-fn write_response(stream: &mut TcpStream, status: &str, content_type: &str, body: &[u8]) -> Result<()> {
+fn write_response(
+    stream: &mut TcpStream,
+    status: &str,
+    content_type: &str,
+    body: &[u8],
+) -> Result<()> {
     write!(
         stream,
         "HTTP/1.1 {status}\r\nContent-Type: {content_type}\r\nContent-Length: {}\r\nCache-Control: no-store\r\nConnection: close\r\n\r\n",
@@ -202,7 +217,12 @@ fn handle_conn(mut stream: TcpStream, app: &App) -> Result<()> {
     };
 
     if req.method == "GET" && (req.path == "/" || req.path == "/index.html") {
-        return write_response(&mut stream, "200 OK", "text/html; charset=utf-8", INDEX_HTML.as_bytes());
+        return write_response(
+            &mut stream,
+            "200 OK",
+            "text/html; charset=utf-8",
+            INDEX_HTML.as_bytes(),
+        );
     }
 
     let result = match (req.method.as_str(), req.path.as_str()) {
@@ -215,7 +235,13 @@ fn handle_conn(mut stream: TcpStream, app: &App) -> Result<()> {
         ("POST", "/api/watch/start") => api_watch_start(app, &req.body),
         ("POST", "/api/watch/stop") => api_watch_stop(app),
         ("GET", "/api/watch/status") => api_watch_status(app),
-        _ => return write_json(&mut stream, "404 Not Found", &json!({ "error": "not found" })),
+        _ => {
+            return write_json(
+                &mut stream,
+                "404 Not Found",
+                &json!({ "error": "not found" }),
+            );
+        }
     };
 
     match result {
@@ -409,7 +435,10 @@ fn api_watch_start(app: &App, body: &[u8]) -> Result<Value> {
         .context("failed to spawn watcher process")?;
 
     let pid = child.id();
-    push_log(&watcher.logs, format!("[ui] started watcher (pid {pid}, source={source})"));
+    push_log(
+        &watcher.logs,
+        format!("[ui] started watcher (pid {pid}, source={source})"),
+    );
     if let Some(out) = child.stdout.take() {
         pipe_reader(out, Arc::clone(&watcher.logs), "");
     }
@@ -469,5 +498,8 @@ fn parse_http_post_request() {
 
     assert_eq!(req.method, "POST");
     assert_eq!(req.path, "/api/movies");
-    assert_eq!(std::str::from_utf8(&req.body).unwrap(), r#"{"city":"Kathmandu"}"#);
+    assert_eq!(
+        std::str::from_utf8(&req.body).unwrap(),
+        r#"{"city":"Kathmandu"}"#
+    );
 }
