@@ -44,3 +44,43 @@ Look at [example.toml](example.toml) for all fields. Keep `[khalti]` at the bott
 - `seat`: format like `"J-8"`. Some QFX halls number rows right-to-left; the scraper reads `sl_col_num` from the seat-layout JSON so it clicks the right cell.
 - `start` / `end` / `dates`: 24h inclusive window (`18:00` to `19:00`). Empty `dates = []` checks all listed dates.
 - `[khalti]`: grab the `theatre` query param and the slug after `:` in a seat-map URL. Khalti is read-only and just sends you a link to sign in and book.
+
+## checkout mode
+
+By default `mode = "alert"` just notifies you. If you want it to click the seat and grab a guest checkout link, read QFX's terms first (https://www.qfxcinemas.com/tnc) and set:
+
+```toml
+mode = "checkout"
+accept_terms = true
+max_attempts = 2
+retry_after_secs = 480
+retry_window_secs = 900
+```
+
+It clicks the seat, opens the summary, ticks terms, skips the snacks page if it pops up, and verifies the payment URL + movie + cinema + date/time + seat + countdown timer before notifying. On macOS (when `headless = true` and `desktop = true`) it also `open`s the link in your browser.
+
+A couple safety rails so it doesn't go haywire:
+- attempt claims get written to `.state/<campaign>/` before clicking, so restarts won't bypass `max_attempts`
+- it only retries if the payment page explicitly says the session expired, and only after checking the same show is still available in a fresh browser
+- use a fresh `campaign` name for a new movie/booking
+
+## discord
+
+Put the webhook in a private channel since anyone with the checkout link can open it. Either set `QFX_DISCORD_WEBHOOK` in your env or save the URL to a `chmod 600` file outside the repo and point `webhook_file` at it (use the file if running under launchd):
+
+```sh
+mkdir -p ~/.config/seatwatch && chmod 700 ~/.config/seatwatch
+touch ~/.config/seatwatch/discord && chmod 600 ~/.config/seatwatch/discord
+```
+
+Run `doctor` after editing to make sure it works.
+
+## running in the background (macos)
+
+```sh
+scripts/mac-service install
+scripts/mac-service status
+tail -f .state/watch.log .state/errors.log
+```
+
+Don't move the repo folder after installing (the plist points at `$PWD`). Re-run `install` after rebuilding, or `scripts/mac-service remove` to stop/uninstall it.
