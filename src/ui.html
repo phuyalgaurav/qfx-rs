@@ -2,10 +2,1488 @@
 <html lang="en">
 <head>
   <meta charset="utf-8" />
-  <title>seatwatch</title>
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>seatwatch — cinema seat picker & watcher</title>
+  <style>
+    :root {
+      --bg: #0b0d12;
+      --panel: #131722;
+      --panel-2: #181d2b;
+      --border: #252c3f;
+      --border-strong: #343e59;
+      --text: #eef1f7;
+      --muted: #93a0b8;
+      --dim: #65728c;
+      --accent: #e53945;
+      --accent-soft: rgba(229, 57, 69, 0.16);
+      --amber: #f5a623;
+      --amber-soft: rgba(245, 166, 35, 0.15);
+      --green: #22c55e;
+      --green-soft: rgba(34, 197, 94, 0.15);
+      --radius: 12px;
+      --mono: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+      --sans: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Inter, sans-serif;
+    }
+
+    * { box-sizing: border-box; }
+    html, body { margin: 0; padding: 0; background: var(--bg); color: var(--text); font-family: var(--sans); font-size: 14px; line-height: 1.45; }
+
+    body {
+      background-image:
+        radial-gradient(ellipse 80% 40% at 50% -10%, rgba(229, 57, 69, 0.14), transparent 70%),
+        radial-gradient(ellipse 50% 30% at 90% 10%, rgba(245, 166, 35, 0.07), transparent 70%);
+      min-height: 100vh;
+    }
+
+    /* Top bar */
+    header {
+      position: sticky;
+      top: 0;
+      z-index: 20;
+      backdrop-filter: blur(12px);
+      background: rgba(11, 13, 18, 0.84);
+      border-bottom: 1px solid var(--border);
+    }
+    .topbar {
+      max-width: 1320px;
+      margin: 0 auto;
+      padding: 12px 20px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 16px;
+      flex-wrap: wrap;
+    }
+    .brand {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+    }
+    .brand-mark {
+      width: 30px;
+      height: 30px;
+      border-radius: 8px;
+      background: linear-gradient(135deg, var(--accent), #b91c2b);
+      display: grid;
+      place-items: center;
+      font-weight: 800;
+      font-size: 15px;
+      letter-spacing: -0.5px;
+      box-shadow: 0 0 18px rgba(229, 57, 69, 0.4);
+    }
+    .brand h1 { margin: 0; font-size: 16px; font-weight: 700; letter-spacing: -0.2px; }
+    .brand small { color: var(--muted); font-family: var(--mono); font-size: 11px; }
+
+    .top-actions {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      flex-wrap: wrap;
+    }
+
+    .pill {
+      display: inline-flex;
+      align-items: center;
+      gap: 7px;
+      padding: 5px 11px;
+      border-radius: 999px;
+      border: 1px solid var(--border);
+      background: var(--panel);
+      font-size: 12px;
+      color: var(--muted);
+    }
+    .dot {
+      width: 8px;
+      height: 8px;
+      border-radius: 50%;
+      background: var(--dim);
+    }
+    .pill.live { border-color: rgba(34, 197, 94, 0.45); color: #bbf7d0; background: var(--green-soft); }
+    .pill.live .dot { background: var(--green); box-shadow: 0 0 8px var(--green); animation: pulse 1.6s infinite; }
+    .pill.unreleased { border-color: rgba(245, 166, 35, 0.45); color: #fde68a; background: var(--amber-soft); }
+    .pill.unreleased .dot { background: var(--amber); }
+
+    @keyframes pulse {
+      0%, 100% { opacity: 1; }
+      50% { opacity: 0.35; }
+    }
+
+    button {
+      font-family: var(--sans);
+      font-size: 13px;
+      font-weight: 600;
+      border-radius: 8px;
+      border: 1px solid var(--border-strong);
+      background: var(--panel-2);
+      color: var(--text);
+      padding: 8px 13px;
+      cursor: pointer;
+      transition: all 0.14s ease;
+    }
+    button:hover:not(:disabled) { border-color: #526188; background: #202739; }
+    button:disabled { opacity: 0.5; cursor: not-allowed; }
+    button.primary { background: var(--accent); border-color: var(--accent); color: #fff; }
+    button.primary:hover:not(:disabled) { background: #f04652; border-color: #f04652; }
+    button.good { background: #16a34a; border-color: #16a34a; color: #fff; }
+    button.good:hover:not(:disabled) { background: #1ea850; }
+    button.warn { background: var(--amber-soft); border-color: rgba(245, 166, 35, 0.5); color: #fde68a; }
+    button.ghost { background: transparent; border-color: var(--border); color: var(--muted); }
+    button.sm { padding: 5px 10px; font-size: 12px; }
+
+    /* Layout */
+    main {
+      max-width: 1320px;
+      margin: 0 auto;
+      padding: 20px;
+      display: grid;
+      grid-template-columns: minmax(0, 1.05fr) minmax(0, 1.15fr);
+      gap: 18px;
+      align-items: start;
+    }
+    @media (max-width: 980px) {
+      main { grid-template-columns: 1fr; }
+    }
+
+    .col { display: flex; flex-direction: column; gap: 18px; min-width: 0; }
+
+    .card {
+      background: var(--panel);
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      padding: 18px;
+    }
+    .card-head {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      margin-bottom: 14px;
+      flex-wrap: wrap;
+    }
+    .card-title {
+      display: flex;
+      align-items: center;
+      gap: 9px;
+      font-size: 15px;
+      font-weight: 700;
+    }
+    .step-num {
+      width: 22px;
+      height: 22px;
+      border-radius: 6px;
+      background: var(--accent-soft);
+      border: 1px solid rgba(229, 57, 69, 0.4);
+      color: #ff8e97;
+      font-size: 11px;
+      font-family: var(--mono);
+      display: grid;
+      place-items: center;
+      font-weight: 700;
+    }
+
+    /* Form controls */
+    .grid-2 { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
+    .grid-3 { display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 12px; }
+    @media (max-width: 600px) {
+      .grid-2, .grid-3 { grid-template-columns: 1fr; }
+    }
+
+    label.field { display: flex; flex-direction: column; gap: 5px; font-size: 12px; color: var(--muted); }
+    input[type="text"], input[type="number"], input[type="time"], input[type="date"], select {
+      width: 100%;
+      background: #0d1018;
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      color: var(--text);
+      padding: 8px 10px;
+      font-size: 13px;
+      font-family: var(--sans);
+      outline: none;
+    }
+    input:focus, select:focus { border-color: var(--accent); box-shadow: 0 0 0 2px rgba(229, 57, 69, 0.2); }
+
+    .check-row {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      font-size: 13px;
+      color: var(--text);
+      cursor: pointer;
+      user-select: none;
+    }
+    .check-row input { width: 16px; height: 16px; accent-color: var(--accent); cursor: pointer; }
+
+    /* Tabs & chips */
+    .tabs {
+      display: flex;
+      gap: 6px;
+      border-bottom: 1px solid var(--border);
+      padding-bottom: 10px;
+      margin-bottom: 12px;
+      flex-wrap: wrap;
+    }
+    .tab {
+      padding: 6px 12px;
+      border-radius: 7px;
+      background: transparent;
+      border: 1px solid transparent;
+      color: var(--muted);
+      font-size: 12px;
+    }
+    .tab.active {
+      background: var(--accent-soft);
+      border-color: rgba(229, 57, 69, 0.45);
+      color: #fff;
+    }
+
+    .chip-row { display: flex; flex-wrap: wrap; gap: 7px; }
+    .chip {
+      padding: 5px 10px;
+      border-radius: 7px;
+      border: 1px solid var(--border);
+      background: #0e121b;
+      color: var(--muted);
+      font-size: 12px;
+      font-weight: 500;
+      cursor: pointer;
+    }
+    .chip:hover { border-color: var(--border-strong); color: var(--text); }
+    .chip.active {
+      background: var(--accent-soft);
+      border-color: var(--accent);
+      color: #fff;
+      font-weight: 600;
+    }
+    .chip.time-chip {
+      font-family: var(--mono);
+      padding: 7px 12px;
+      font-size: 12.5px;
+    }
+
+    /* Movie grid */
+    .movie-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fill, minmax(150px, 1fr));
+      gap: 10px;
+      max-height: 280px;
+      overflow-y: auto;
+      padding-right: 4px;
+      margin-bottom: 12px;
+    }
+    .movie-item {
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      background: #0e121b;
+      padding: 10px;
+      cursor: pointer;
+      transition: all 0.14s ease;
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+    }
+    .movie-item:hover { border-color: #4f5e84; transform: translateY(-1px); }
+    .movie-item.selected { border-color: var(--accent); background: rgba(229, 57, 69, 0.11); }
+    .movie-item img {
+      width: 100%;
+      height: 115px;
+      object-fit: cover;
+      border-radius: 6px;
+      background: #1a2030;
+    }
+    .movie-name { font-size: 12.5px; font-weight: 600; color: var(--text); }
+    .movie-meta { display: flex; justify-content: space-between; align-items: center; font-size: 11px; color: var(--muted); font-family: var(--mono); }
+    .badge {
+      padding: 2px 6px;
+      border-radius: 5px;
+      font-size: 10px;
+      font-weight: 700;
+      text-transform: uppercase;
+      letter-spacing: 0.3px;
+    }
+    .badge.now { background: var(--green-soft); color: #86efac; }
+    .badge.soon { background: var(--amber-soft); color: #fde68a; }
+
+    .unreleased-banner {
+      margin-top: 10px;
+      padding: 10px 12px;
+      border-radius: 9px;
+      border: 1px solid rgba(245, 166, 35, 0.4);
+      background: var(--amber-soft);
+      color: #fef3c7;
+      font-size: 12.5px;
+      display: none;
+    }
+    .unreleased-banner.show { display: block; }
+
+    /* Auditorium seat map */
+    .screen-wrap {
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      margin: 6px 0 18px;
+    }
+    .screen-arc {
+      width: 78%;
+      height: 14px;
+      border-top: 3px solid #cbd5e1;
+      border-radius: 50% / 100% 100% 0 0;
+      box-shadow: 0 -8px 24px rgba(226, 232, 240, 0.35);
+    }
+    .screen-label {
+      margin-top: 4px;
+      font-size: 10px;
+      letter-spacing: 3px;
+      text-transform: uppercase;
+      color: var(--dim);
+      font-family: var(--mono);
+    }
+
+    .seat-stage {
+      background: #0a0d14;
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      padding: 14px 12px 16px;
+      overflow-x: auto;
+    }
+    .seat-rows {
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+      align-items: center;
+      min-width: max-content;
+      margin: 0 auto;
+    }
+    .seat-row {
+      display: flex;
+      align-items: center;
+      gap: 5px;
+    }
+    .row-tag {
+      width: 22px;
+      text-align: center;
+      font-family: var(--mono);
+      font-size: 11px;
+      font-weight: 700;
+      color: var(--dim);
+      user-select: none;
+    }
+    .aisle { width: 16px; }
+    .seat {
+      width: 28px;
+      height: 26px;
+      border-radius: 6px 6px 3px 3px;
+      border: 1px solid #2a3a35;
+      background: rgba(34, 197, 94, 0.14);
+      color: #a7f3d0;
+      font-size: 10.5px;
+      font-family: var(--mono);
+      font-weight: 600;
+      display: grid;
+      place-items: center;
+      cursor: pointer;
+      padding: 0;
+      transition: transform 0.1s ease, background 0.1s ease;
+    }
+    .seat:hover:not(:disabled) {
+      transform: scale(1.1);
+      border-color: var(--green);
+      background: rgba(34, 197, 94, 0.3);
+      color: #fff;
+    }
+    .seat.selected {
+      background: var(--accent) !important;
+      border-color: #ff8e97 !important;
+      color: #fff !important;
+      box-shadow: 0 0 14px rgba(229, 57, 69, 0.65);
+      transform: scale(1.08);
+    }
+    .seat.booked {
+      background: #1b202e;
+      border-color: #252c3f;
+      color: #4b556b;
+      cursor: not-allowed;
+      text-decoration: line-through;
+    }
+    .seat.vip, .seat.blocked, .seat.multi {
+      background: rgba(245, 166, 35, 0.12);
+      border-color: rgba(245, 166, 35, 0.35);
+      color: #b58939;
+      cursor: not-allowed;
+    }
+    .seat.empty {
+      visibility: hidden;
+      pointer-events: none;
+    }
+
+    .legend {
+      display: flex;
+      justify-content: center;
+      gap: 16px;
+      margin-top: 14px;
+      flex-wrap: wrap;
+      font-size: 11.5px;
+      color: var(--muted);
+    }
+    .legend span { display: inline-flex; align-items: center; gap: 6px; }
+    .swatch { width: 12px; height: 12px; border-radius: 3px; display: inline-block; border: 1px solid transparent; }
+    .swatch.av { background: rgba(34, 197, 94, 0.25); border-color: #22c55e; }
+    .swatch.sel { background: var(--accent); border-color: #ff8e97; }
+    .swatch.bk { background: #1b202e; border-color: #364159; }
+    .swatch.vp { background: rgba(245, 166, 35, 0.2); border-color: var(--amber); }
+
+    .selected-ticket {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      padding: 12px 14px;
+      border-radius: 10px;
+      background: linear-gradient(90deg, rgba(229, 57, 69, 0.15), rgba(24, 29, 43, 0.9));
+      border: 1px solid rgba(229, 57, 69, 0.4);
+      margin-bottom: 12px;
+      flex-wrap: wrap;
+    }
+    .ticket-seat {
+      font-family: var(--mono);
+      font-size: 22px;
+      font-weight: 800;
+      color: #fff;
+      letter-spacing: 0.5px;
+    }
+
+    /* Mode cards */
+    .mode-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin-bottom: 12px; }
+    .mode-card {
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      padding: 12px;
+      background: #0e121b;
+      cursor: pointer;
+    }
+    .mode-card.active { border-color: var(--accent); background: rgba(229, 57, 69, 0.1); }
+    .mode-card strong { display: block; font-size: 13.5px; margin-bottom: 3px; }
+    .mode-card span { font-size: 12px; color: var(--muted); }
+
+    /* Console */
+    .console {
+      background: #07090e;
+      border: 1px solid var(--border);
+      border-radius: 9px;
+      padding: 10px 12px;
+      font-family: var(--mono);
+      font-size: 11.5px;
+      color: #cbd5e1;
+      height: 185px;
+      overflow-y: auto;
+      white-space: pre-wrap;
+      word-break: break-word;
+    }
+    .muted { color: var(--muted); font-size: 12px; }
+    .spacer { height: 10px; }
+    .divider { border: 0; border-top: 1px solid var(--border); margin: 14px 0; }
+
+    .toast {
+      position: fixed;
+      bottom: 20px;
+      right: 20px;
+      z-index: 50;
+      background: #1c2233;
+      border: 1px solid var(--border-strong);
+      color: #fff;
+      padding: 10px 15px;
+      border-radius: 10px;
+      box-shadow: 0 10px 30px rgba(0, 0, 0, 0.45);
+      font-size: 13px;
+      opacity: 0;
+      transform: translateY(8px);
+      pointer-events: none;
+      transition: all 0.2s ease;
+    }
+    .toast.show { opacity: 1; transform: translateY(0); }
+    .toast.err { border-color: var(--accent); background: #2c1419; }
+    .toast.ok { border-color: var(--green); background: #10281b; }
+  </style>
 </head>
 <body>
-  <h1>seatwatch</h1>
-  <p>UI placeholder</p>
+  <header>
+    <div class="topbar">
+      <div class="brand">
+        <div class="brand-mark">SW</div>
+        <div>
+          <h1>seatwatch</h1>
+          <small id="cfg-path-label">config.toml</small>
+        </div>
+      </div>
+      <div class="top-actions">
+        <div class="pill" id="watcher-pill"><span class="dot"></span><span id="watcher-text">Idle</span></div>
+        <div class="pill" id="discord-pill"><span class="dot"></span><span id="discord-text">Discord: ?</span></div>
+        <button class="ghost" id="btn-check">Check Now</button>
+        <button class="primary" id="btn-save">Save Config</button>
+        <button class="good" id="btn-watch">Start Watcher</button>
+      </div>
+    </div>
+  </header>
+
+  <main>
+    <!-- LEFT COLUMN: Movie, Where & When, How -->
+    <div class="col">
+      <!-- STEP 1: MOVIE -->
+      <section class="card">
+        <div class="card-head">
+          <div class="card-title"><span class="step-num">1</span> Select Movie</div>
+          <button class="sm" id="btn-fetch-movies">Fetch Live from QFX</button>
+        </div>
+
+        <div class="tabs">
+          <button class="tab active" data-mtab="now_showing">Now Showing</button>
+          <button class="tab" data-mtab="coming_soon">Coming Soon (Unreleased)</button>
+          <button class="tab" data-mtab="custom">Custom / Unreleased Title</button>
+        </div>
+
+        <div id="movie-catalog-wrap">
+          <div class="movie-grid" id="movie-grid"></div>
+          <div class="muted" id="movie-status">Click "Fetch Live from QFX" to load live posters &amp; upcoming movies, or enter details below.</div>
+        </div>
+
+        <div class="spacer"></div>
+        <div class="grid-2">
+          <label class="field">
+            Movie title (exact QFX title or substring)
+            <input type="text" id="movie" placeholder="Avengers: Doomsday" />
+          </label>
+          <label class="field">
+            QFX Movie ID (0 if unreleased)
+            <input type="number" id="movie_id" min="0" placeholder="723" />
+          </label>
+        </div>
+
+        <div class="spacer"></div>
+        <div class="grid-2" style="align-items: center;">
+          <label class="check-row">
+            <input type="checkbox" id="watch_unreleased" />
+            <span>Watch as unreleased movie (auto-detect when bookings open)</span>
+          </label>
+          <label class="field">
+            Campaign ID (state folder)
+            <input type="text" id="campaign" placeholder="doomsday-labim" />
+          </label>
+        </div>
+
+        <div class="unreleased-banner" id="unreleased-banner">
+          <strong>Unreleased Watcher Active:</strong> When <code>movie_id = 0</code>, seatwatch scans QFX's homepage on each pass until this title opens for booking, grabs the new movie ID automatically, and watches for your seat.
+        </div>
+      </section>
+
+      <!-- STEP 2: WHERE & WHEN -->
+      <section class="card">
+        <div class="card-head">
+          <div class="card-title"><span class="step-num">2</span> Where &amp; When</div>
+          <button class="sm" id="btn-fetch-shows">List All Available Times</button>
+        </div>
+
+        <div class="muted" style="margin-bottom: 6px;">City</div>
+        <div class="chip-row" id="city-chips" style="margin-bottom: 10px;"></div>
+        <div class="grid-3">
+          <label class="field">
+            City
+            <input type="text" id="city" placeholder="Kathmandu" />
+          </label>
+          <label class="field">
+            City ID
+            <input type="number" id="city_id" min="1" placeholder="1" />
+          </label>
+          <label class="field">
+            Cinema / Hall
+            <input type="text" id="cinema" placeholder="Labim Mall" />
+          </label>
+        </div>
+
+        <div class="spacer"></div>
+        <div class="muted" style="margin-bottom: 6px;">Quick cinemas</div>
+        <div class="chip-row" id="cinema-chips"></div>
+
+        <hr class="divider" />
+
+        <div class="card-head" style="margin-bottom: 8px;">
+          <strong style="font-size: 13px;">Available Showtimes</strong>
+          <span class="muted" id="shows-status">Fetch live times or set a window below</span>
+        </div>
+        <div class="chip-row" id="date-tabs" style="margin-bottom: 10px;"></div>
+        <div class="chip-row" id="time-chips" style="margin-bottom: 12px;"></div>
+
+        <div class="muted" style="margin-bottom: 6px;">Time window presets</div>
+        <div class="chip-row" id="window-presets" style="margin-bottom: 10px;">
+          <button class="chip" data-start="08:00" data-end="12:00">Morning (08-12)</button>
+          <button class="chip" data-start="12:00" data-end="17:00">Matinee (12-17)</button>
+          <button class="chip" data-start="17:00" data-end="20:00">Evening (17-20)</button>
+          <button class="chip" data-start="20:00" data-end="23:59">Night (20-24)</button>
+          <button class="chip" data-start="00:00" data-end="23:59">Any time</button>
+        </div>
+
+        <div class="grid-3">
+          <label class="field">
+            Start time (24h)
+            <input type="time" id="start" />
+          </label>
+          <label class="field">
+            End time (24h)
+            <input type="time" id="end" />
+          </label>
+          <label class="field">
+            Restrict date (optional)
+            <div style="display:flex; gap:6px;">
+              <input type="date" id="date-picker" />
+              <button class="sm" id="btn-add-date" type="button">Add</button>
+            </div>
+          </label>
+        </div>
+        <div class="chip-row" id="selected-dates" style="margin-top: 8px;"></div>
+      </section>
+
+      <!-- STEP 4: HOW TO BOOK / ALERT -->
+      <section class="card">
+        <div class="card-head">
+          <div class="card-title"><span class="step-num">4</span> How to Watch &amp; Notify</div>
+          <label class="field" style="width: 150px;">
+            <select id="watch-source">
+              <option value="both">Source: Both</option>
+              <option value="qfx">Source: QFX only</option>
+              <option value="khalti">Source: Khalti only</option>
+            </select>
+          </label>
+        </div>
+
+        <div class="mode-grid">
+          <div class="mode-card" data-mode="alert">
+            <strong>Alert Only</strong>
+            <span>Ping macOS + Discord when seat is free. No seat clicks.</span>
+          </div>
+          <div class="mode-card" data-mode="checkout">
+            <strong>Auto Guest Checkout</strong>
+            <span>Select seat, tick terms, skip F&amp;B, drop payment link.</span>
+          </div>
+        </div>
+
+        <div id="checkout-options" style="display:none; margin-bottom: 12px;">
+          <label class="check-row" style="margin-bottom: 10px;">
+            <input type="checkbox" id="accept_terms" />
+            <span>I've read QFX's T&amp;C and allow auto-ticking the terms checkbox</span>
+          </label>
+          <div class="grid-3">
+            <label class="field">
+              Max attempts (1-2)
+              <input type="number" id="max_attempts" min="1" max="2" />
+            </label>
+            <label class="field">
+              Retry after (secs)
+              <input type="number" id="retry_after_secs" min="0" max="3600" />
+            </label>
+            <label class="field">
+              Retry window (secs)
+              <input type="number" id="retry_window_secs" min="0" max="3600" />
+            </label>
+          </div>
+        </div>
+
+        <div class="grid-3">
+          <label class="field">
+            Poll interval (secs)
+            <input type="number" id="interval_secs" min="30" />
+          </label>
+          <label class="field">
+            Browser timeout (secs)
+            <input type="number" id="timeout_secs" min="5" max="180" />
+          </label>
+          <label class="field">
+            Countdown warnings (csv)
+            <input type="text" id="warnings" placeholder="120, 30" />
+          </label>
+        </div>
+
+        <div class="spacer"></div>
+        <div class="grid-2">
+          <label class="check-row"><input type="checkbox" id="headless" /><span>Headless Chrome</span></label>
+          <label class="check-row"><input type="checkbox" id="desktop" /><span>macOS desktop alerts</span></label>
+        </div>
+
+        <div class="spacer"></div>
+        <div class="grid-2">
+          <label class="field">
+            Discord webhook file (optional)
+            <input type="text" id="webhook_file" placeholder="/Users/you/.config/seatwatch/discord" />
+          </label>
+          <label class="field">
+            Chrome path (optional)
+            <input type="text" id="chrome" placeholder="default system Chrome" />
+          </label>
+        </div>
+
+        <hr class="divider" />
+        <label class="check-row" style="margin-bottom: 8px;">
+          <input type="checkbox" id="khalti_enabled" />
+          <span>Also watch Khalti Movies (read-only link alert)</span>
+        </label>
+        <div class="grid-3" id="khalti-fields" style="display:none;">
+          <label class="field">Theatre ID <input type="text" id="khalti_theatre" /></label>
+          <label class="field">Display Name <input type="text" id="khalti_name" /></label>
+          <label class="field">URL Slug <input type="text" id="khalti_slug" /></label>
+        </div>
+      </section>
+    </div>
+
+    <!-- RIGHT COLUMN: Interactive Seat Picker + Live Watcher Console -->
+    <div class="col">
+      <!-- STEP 3: SEAT PICKER -->
+      <section class="card">
+        <div class="card-head">
+          <div class="card-title"><span class="step-num">3</span> Pick Your Seat</div>
+          <div style="display:flex; gap:8px; align-items:center; flex-wrap:wrap;">
+            <label class="check-row" style="font-size:12px;">
+              <input type="checkbox" id="rtl-toggle" checked />
+              <span>Right-to-left rows</span>
+            </label>
+            <button class="sm ghost" id="btn-blueprint-mode">Hall Template</button>
+          </div>
+        </div>
+
+        <div class="selected-ticket">
+          <div>
+            <div class="muted">Selected seat</div>
+            <div class="ticket-seat" id="seat-display">J-8</div>
+            <div class="muted" id="seat-subtitle">Hall template · click any seat on the map</div>
+          </div>
+          <div style="display:flex; gap:8px; align-items:center;">
+            <label class="field" style="width: 110px;">
+              Seat code
+              <input type="text" id="seat" placeholder="J-8" style="font-family:var(--mono); font-weight:700; text-transform:uppercase;" />
+            </label>
+          </div>
+        </div>
+
+        <div class="seat-stage">
+          <div class="screen-wrap">
+            <div class="screen-arc"></div>
+            <div class="screen-label">SCREEN</div>
+          </div>
+          <div class="seat-rows" id="seat-rows"></div>
+          <div class="legend">
+            <span><i class="swatch av"></i>Available</span>
+            <span><i class="swatch sel"></i>Selected</span>
+            <span><i class="swatch bk"></i>Booked</span>
+            <span><i class="swatch vp"></i>VIP / Blocked</span>
+          </div>
+        </div>
+      </section>
+
+      <!-- LIVE WATCHER CONSOLE -->
+      <section class="card">
+        <div class="card-head">
+          <div class="card-title">Live Watcher &amp; Output</div>
+          <div style="display:flex; gap:8px;">
+            <a id="saved-link-btn" href="#" target="_blank" rel="noopener" style="display:none; text-decoration:none;">
+              <button class="sm warn" type="button">Open Checkout Link</button>
+            </a>
+            <button class="sm ghost" id="btn-clear-log">Clear</button>
+          </div>
+        </div>
+        <div class="console" id="console">Ready. Configure your movie, time window, and seat — then save or start watching.</div>
+      </section>
+    </div>
+  </main>
+
+  <div class="toast" id="toast"></div>
+
+  <script>
+    const CITIES = [
+      { name: "Kathmandu", id: 1 },
+      { name: "Pokhara", id: 2 },
+      { name: "Bhaktapur", id: 3 },
+      { name: "Chitwan", id: 4 },
+      { name: "Butwal", id: 5 },
+      { name: "Biratnagar", id: 6 }
+    ];
+    const DEFAULT_CINEMAS = ["Labim Mall", "Civil Mall", "Chhaya Center", "Bhaktapur", "Durbar Cinemax"];
+    const TEMPLATE_ROWS = ["A","B","C","D","E","F","G","H","I","J","K","L"];
+
+    const state = {
+      cfg: null,
+      movies: [],
+      movieTab: "now_showing",
+      dates: [],
+      activeDateIdx: 0,
+      liveSeatMap: null,
+      watcherRunning: false,
+      localLogs: []
+    };
+
+    const $ = (id) => document.getElementById(id);
+
+    function toast(msg, kind = "ok") {
+      const el = $("toast");
+      el.textContent = msg;
+      el.className = "toast show " + kind;
+      clearTimeout(toast._t);
+      toast._t = setTimeout(() => el.classList.remove("show"), 3200);
+    }
+
+    function appendLog(line) {
+      state.localLogs.push(line);
+      if (state.localLogs.length > 200) state.localLogs.shift();
+      renderConsole();
+    }
+
+    function renderConsole(remoteLogs) {
+      const lines = remoteLogs && remoteLogs.length ? remoteLogs : state.localLogs;
+      const el = $("console");
+      el.textContent = lines.length ? lines.join("\n") : "Ready.";
+      el.scrollTop = el.scrollHeight;
+    }
+
+    async function api(path, opts = {}) {
+      const res = await fetch(path, {
+        headers: { "Content-Type": "application/json" },
+        ...opts,
+      });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) throw new Error(data.error || ("HTTP " + res.status));
+      return data;
+    }
+
+    function slugify(s) {
+      return (s || "")
+        .toLowerCase()
+        .replace(/[^a-z0-9]+/g, "-")
+        .replace(/^-+|-+$/g, "")
+        .slice(0, 36);
+    }
+
+    function setDiscordBadge(ok) {
+      const pill = $("discord-pill");
+      pill.className = "pill " + (ok ? "live" : "");
+      $("discord-text").textContent = ok ? "Discord: ready" : "Discord: off";
+    }
+
+    function syncUnreleasedBanner() {
+      const on = $("watch_unreleased").checked;
+      $("unreleased-banner").classList.toggle("show", on);
+    }
+
+    function syncModeUI(mode) {
+      document.querySelectorAll(".mode-card").forEach((el) => {
+        el.classList.toggle("active", el.dataset.mode === mode);
+      });
+      $("checkout-options").style.display = mode === "checkout" ? "block" : "none";
+    }
+
+    function syncKhaltiUI() {
+      $("khalti-fields").style.display = $("khalti_enabled").checked ? "grid" : "none";
+    }
+
+    function populateForm(cfg) {
+      state.cfg = cfg;
+      $("campaign").value = cfg.campaign || "";
+      $("movie").value = cfg.movie || "";
+      $("movie_id").value = cfg.movie_id ?? 0;
+      $("watch_unreleased").checked = !!cfg.watch_unreleased;
+      $("city").value = cfg.city || "Kathmandu";
+      $("city_id").value = cfg.city_id || 1;
+      $("cinema").value = cfg.cinema || "Labim Mall";
+      $("seat").value = (cfg.seat || "J-8").toUpperCase();
+      $("start").value = cfg.start || "18:00";
+      $("end").value = cfg.end || "19:00";
+      $("interval_secs").value = cfg.interval_secs ?? 120;
+      $("timeout_secs").value = cfg.timeout_secs ?? 60;
+      $("max_attempts").value = cfg.max_attempts ?? 2;
+      $("retry_after_secs").value = cfg.retry_after_secs ?? 480;
+      $("retry_window_secs").value = cfg.retry_window_secs ?? 900;
+      $("warnings").value = (cfg.warnings || [120, 30]).join(", ");
+      $("accept_terms").checked = !!cfg.accept_terms;
+      $("desktop").checked = cfg.desktop !== false;
+      $("headless").checked = cfg.headless !== false;
+      $("webhook_file").value = cfg.webhook_file || "";
+      $("chrome").value = cfg.chrome || "";
+
+      if (cfg.khalti) {
+        $("khalti_enabled").checked = true;
+        $("khalti_theatre").value = cfg.khalti.theatre || "";
+        $("khalti_name").value = cfg.khalti.name || "";
+        $("khalti_slug").value = cfg.khalti.slug || "";
+      } else {
+        $("khalti_enabled").checked = false;
+      }
+
+      syncModeUI(cfg.mode || "alert");
+      syncKhaltiUI();
+      syncUnreleasedBanner();
+      renderCityChips();
+      renderCinemaChips(DEFAULT_CINEMAS);
+      renderSelectedDates();
+      renderSeatMap();
+    }
+
+    function readConfigFromForm() {
+      const modeEl = document.querySelector(".mode-card.active");
+      const mode = modeEl ? modeEl.dataset.mode : "alert";
+      const warnings = $("warnings").value
+        .split(",")
+        .map((s) => parseInt(s.trim(), 10))
+        .filter((n) => !Number.isNaN(n) && n >= 0);
+
+      const cfg = {
+        campaign: $("campaign").value.trim(),
+        movie: $("movie").value.trim(),
+        movie_id: parseInt($("movie_id").value || "0", 10) || 0,
+        watch_unreleased: $("watch_unreleased").checked,
+        city: $("city").value.trim(),
+        city_id: parseInt($("city_id").value || "1", 10) || 1,
+        cinema: $("cinema").value.trim(),
+        seat: $("seat").value.trim().toUpperCase(),
+        start: $("start").value.trim(),
+        end: $("end").value.trim(),
+        dates: (state.cfg && state.cfg.dates) ? state.cfg.dates : [],
+        interval_secs: parseInt($("interval_secs").value || "120", 10),
+        timeout_secs: parseInt($("timeout_secs").value || "60", 10),
+        max_attempts: parseInt($("max_attempts").value || "2", 10),
+        retry_after_secs: parseInt($("retry_after_secs").value || "480", 10),
+        retry_window_secs: parseInt($("retry_window_secs").value || "900", 10),
+        warnings,
+        mode,
+        accept_terms: $("accept_terms").checked,
+        desktop: $("desktop").checked,
+        headless: $("headless").checked,
+        chrome: $("chrome").value.trim() || null,
+        webhook_file: $("webhook_file").value.trim() || null,
+        khalti: $("khalti_enabled").checked ? {
+          theatre: $("khalti_theatre").value.trim(),
+          name: $("khalti_name").value.trim(),
+          slug: $("khalti_slug").value.trim(),
+        } : null,
+      };
+      return cfg;
+    }
+
+    function renderCityChips() {
+      const cur = $("city").value.trim().toLowerCase();
+      const wrap = $("city-chips");
+      wrap.innerHTML = "";
+      for (const c of CITIES) {
+        const b = document.createElement("button");
+        b.className = "chip" + (c.name.toLowerCase() === cur ? " active" : "");
+        b.textContent = c.name;
+        b.onclick = () => {
+          $("city").value = c.name;
+          $("city_id").value = c.id;
+          renderCityChips();
+        };
+        wrap.appendChild(b);
+      }
+    }
+
+    function renderCinemaChips(list) {
+      const cur = $("cinema").value.trim().toLowerCase();
+      const wrap = $("cinema-chips");
+      wrap.innerHTML = "";
+      for (const name of list) {
+        const b = document.createElement("button");
+        b.className = "chip" + (name.toLowerCase() === cur ? " active" : "");
+        b.textContent = name;
+        b.onclick = () => {
+          $("cinema").value = name;
+          renderCinemaChips(list);
+        };
+        wrap.appendChild(b);
+      }
+    }
+
+    function renderSelectedDates() {
+      const wrap = $("selected-dates");
+      wrap.innerHTML = "";
+      const dates = (state.cfg && state.cfg.dates) || [];
+      if (!dates.length) {
+        wrap.innerHTML = '<span class="muted">Dates: all listed dates</span>';
+        return;
+      }
+      for (const d of dates) {
+        const chip = document.createElement("button");
+        chip.className = "chip active";
+        chip.textContent = d + " ×";
+        chip.onclick = () => {
+          state.cfg.dates = state.cfg.dates.filter((x) => x !== d);
+          renderSelectedDates();
+        };
+        wrap.appendChild(chip);
+      }
+    }
+
+    function renderMovieCatalog() {
+      const grid = $("movie-grid");
+      grid.innerHTML = "";
+      const isCustom = state.movieTab === "custom";
+      $("movie-catalog-wrap").style.display = isCustom ? "none" : "block";
+      if (isCustom) return;
+
+      const filtered = state.movies.filter((m) => m.status === state.movieTab);
+      if (!filtered.length) {
+        grid.innerHTML = "";
+        return;
+      }
+
+      const curTitle = $("movie").value.trim().toLowerCase();
+      for (const m of filtered) {
+        const card = document.createElement("div");
+        card.className = "movie-item" + (m.title.toLowerCase() === curTitle ? " selected" : "");
+        const poster = m.poster ? `<img src="${m.poster}" alt="" loading="lazy" />` : "";
+        const badge = m.status === "now_showing"
+          ? '<span class="badge now">Now</span>'
+          : '<span class="badge soon">Soon</span>';
+        card.innerHTML = `
+          ${poster}
+          <div class="movie-name">${escapeHtml(m.title)}</div>
+          <div class="movie-meta">${badge}<span>${m.movie_id ? "#" + m.movie_id : "TBD"}</span></div>
+        `;
+        card.onclick = () => {
+          $("movie").value = m.title;
+          if (m.movie_id) {
+            $("movie_id").value = m.movie_id;
+            $("watch_unreleased").checked = false;
+          } else {
+            $("movie_id").value = 0;
+            $("watch_unreleased").checked = true;
+          }
+          if (m.city_id) $("city_id").value = m.city_id;
+          const camp = slugify(m.title) + "-" + slugify($("cinema").value || "qfx");
+          if (camp.length > 2) $("campaign").value = camp;
+          syncUnreleasedBanner();
+          renderMovieCatalog();
+          if (m.movie_id) fetchShows();
+        };
+        grid.appendChild(card);
+      }
+    }
+
+    function escapeHtml(s) {
+      return String(s).replace(/[&<>"']/g, (c) => ({ "&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;" }[c]));
+    }
+
+    function to24h(label) {
+      const m = label.trim().match(/^(\d{1,2}):(\d{2})\s*([AP]M)$/i);
+      if (!m) return null;
+      let h = parseInt(m[1], 10);
+      const min = m[2];
+      const ap = m[3].toUpperCase();
+      if (ap === "PM" && h !== 12) h += 12;
+      if (ap === "AM" && h === 12) h = 0;
+      return String(h).padStart(2, "0") + ":" + min;
+    }
+
+    function renderShows() {
+      const dWrap = $("date-tabs");
+      const tWrap = $("time-chips");
+      dWrap.innerHTML = "";
+      tWrap.innerHTML = "";
+
+      if (!state.dates.length) {
+        return;
+      }
+
+      const active = state.dates[state.activeDateIdx] || state.dates[0];
+      if (active && active.cinemas && active.cinemas.length) {
+        renderCinemaChips(active.cinemas);
+      }
+
+      state.dates.forEach((d, idx) => {
+        const b = document.createElement("button");
+        b.className = "chip" + (idx === state.activeDateIdx ? " active" : "");
+        b.textContent = d.label + ` (${d.times.length})`;
+        b.onclick = () => {
+          state.activeDateIdx = idx;
+          renderShows();
+        };
+        dWrap.appendChild(b);
+      });
+
+      if (!active.times.length) {
+        tWrap.innerHTML = '<span class="muted">No showtimes listed for this cinema on this date.</span>';
+        return;
+      }
+
+      for (const label of active.times) {
+        const b = document.createElement("button");
+        b.className = "chip time-chip";
+        b.textContent = label;
+        b.title = "Click to select showtime & load live seat map";
+        b.onclick = () => {
+          document.querySelectorAll(".time-chip").forEach((x) => x.classList.remove("active"));
+          b.classList.add("active");
+          const hhmm = to24h(label);
+          if (hhmm) {
+            $("start").value = hhmm;
+            $("end").value = hhmm;
+          }
+          fetchLiveSeatMap(active.index, label);
+        };
+        tWrap.appendChild(b);
+      }
+    }
+
+    function selectSeat(label) {
+      const clean = label.toUpperCase();
+      $("seat").value = clean;
+      $("seat-display").textContent = clean;
+      renderSeatMap();
+    }
+
+    function renderSeatMap() {
+      const chosen = $("seat").value.trim().toUpperCase();
+      $("seat-display").textContent = chosen || "—";
+      const rowsEl = $("seat-rows");
+      rowsEl.innerHTML = "";
+
+      if (state.liveSeatMap && state.liveSeatMap.seats && state.liveSeatMap.seats.length) {
+        const m = state.liveSeatMap;
+        $("seat-subtitle").textContent =
+          `Live map · ${m.cinema} · ${m.date} ${m.time} (schedule #${m.schedule_id})`;
+
+        const byRow = new Map();
+        let maxCol = 0;
+        for (const s of m.seats) {
+          if (!byRow.has(s.row_num)) byRow.set(s.row_num, []);
+          byRow.get(s.row_num).push(s);
+          if (s.col_num > maxCol) maxCol = s.col_num;
+        }
+
+        const sortedRows = [...byRow.keys()].sort((a, b) => a - b);
+        for (const rnum of sortedRows) {
+          const cells = byRow.get(rnum);
+          const byCol = new Map(cells.map((c) => [c.col_num, c]));
+          const rowLabel = cells[0]?.row || String(rnum);
+
+          const rowDiv = document.createElement("div");
+          rowDiv.className = "seat-row";
+          rowDiv.innerHTML = `<span class="row-tag">${escapeHtml(rowLabel)}</span>`;
+
+          for (let col = 1; col <= maxCol; col++) {
+            const seat = byCol.get(col);
+            const btn = document.createElement("button");
+            btn.type = "button";
+            if (!seat) {
+              btn.className = "seat empty";
+            } else {
+              const numText = seat.label.split("-")[1] || seat.name;
+              btn.textContent = numText;
+              btn.className = "seat " + seat.status + (seat.label === chosen ? " selected" : "");
+              btn.title = `${seat.label} · ${seat.category} · ${seat.status}`;
+              if (seat.status !== "available" && seat.label !== chosen) {
+                btn.disabled = true;
+              } else {
+                btn.onclick = () => selectSeat(seat.label);
+              }
+            }
+            rowDiv.appendChild(btn);
+          }
+
+          const rightTag = document.createElement("span");
+          rightTag.className = "row-tag";
+          rightTag.textContent = rowLabel;
+          rowDiv.appendChild(rightTag);
+          rowsEl.appendChild(rowDiv);
+        }
+        return;
+      }
+
+      // Hall template picker (great for unreleased movies or quick selection)
+      const rtl = $("rtl-toggle").checked;
+      $("seat-subtitle").textContent =
+        `Hall blueprint (${rtl ? "right-to-left" : "left-to-right"} numbering) · click any seat`;
+
+      for (const row of TEMPLATE_ROWS) {
+        const rowDiv = document.createElement("div");
+        rowDiv.className = "seat-row";
+        rowDiv.innerHTML = `<span class="row-tag">${row}</span>`;
+
+        const cols = [];
+        for (let i = 1; i <= 16; i++) cols.push(rtl ? 17 - i : i);
+
+        cols.forEach((num, idx) => {
+          if (idx === 4 || idx === 12) {
+            const gap = document.createElement("div");
+            gap.className = "aisle";
+            rowDiv.appendChild(gap);
+          }
+          const label = `${row}-${num}`;
+          const btn = document.createElement("button");
+          btn.type = "button";
+          btn.className = "seat available" + (label === chosen ? " selected" : "");
+          btn.textContent = String(num);
+          btn.title = `Select seat ${label}`;
+          btn.onclick = () => selectSeat(label);
+          rowDiv.appendChild(btn);
+        });
+
+        const rightTag = document.createElement("span");
+        rightTag.className = "row-tag";
+        rightTag.textContent = row;
+        rowDiv.appendChild(rightTag);
+        rowsEl.appendChild(rowDiv);
+      }
+    }
+
+    async function fetchMovies() {
+      const btn = $("btn-fetch-movies");
+      btn.disabled = true;
+      btn.textContent = "Loading QFX...";
+      $("movie-status").textContent = "Launching headless Chrome to scrape qfxcinemas.com...";
+      appendLog("[ui] fetching movie catalog from QFX...");
+      try {
+        const cfg = readConfigFromForm();
+        const data = await api("/api/movies", {
+          method: "POST",
+          body: JSON.stringify({ city: cfg.city || "Kathmandu", config: cfg }),
+        });
+        state.movies = data.movies || [];
+        const nowN = state.movies.filter((m) => m.status === "now_showing").length;
+        const soonN = state.movies.filter((m) => m.status === "coming_soon").length;
+        $("movie-status").textContent = `Loaded ${nowN} now showing, ${soonN} coming soon.`;
+        appendLog(`[ui] loaded ${state.movies.length} movies from QFX`);
+        renderMovieCatalog();
+        toast(`Loaded ${state.movies.length} movies from QFX`);
+      } catch (e) {
+        $("movie-status").textContent = "Could not load live catalog: " + e.message;
+        appendLog("[err] catalog fetch failed: " + e.message);
+        toast(e.message, "err");
+      } finally {
+        btn.disabled = false;
+        btn.textContent = "Fetch Live from QFX";
+      }
+    }
+
+    async function fetchShows() {
+      const cfg = readConfigFromForm();
+      if (!cfg.movie_id) {
+        $("shows-status").textContent = "Movie is unreleased (movie_id = 0) — set a time window below.";
+        toast("Unreleased movie: set your desired time window below", "ok");
+        return;
+      }
+      const btn = $("btn-fetch-shows");
+      btn.disabled = true;
+      btn.textContent = "Loading times...";
+      $("shows-status").textContent = "Scraping showtimes from QFX...";
+      appendLog(`[ui] fetching all showtimes for ${cfg.movie} at ${cfg.cinema}...`);
+      try {
+        const data = await api("/api/shows", {
+          method: "POST",
+          body: JSON.stringify(cfg),
+        });
+        state.dates = data.dates || [];
+        state.activeDateIdx = 0;
+        if (!state.dates.length) {
+          $("shows-status").textContent = "No shows posted yet — unreleased watcher will catch them when they drop.";
+          appendLog("[ui] 0 show dates listed on QFX right now");
+        } else {
+          const totalTimes = state.dates.reduce((acc, d) => acc + d.times.length, 0);
+          $("shows-status").textContent = `${state.dates.length} day(s), ${totalTimes} time slot(s) found`;
+          appendLog(`[ui] found ${totalTimes} showtimes across ${state.dates.length} day(s)`);
+        }
+        renderShows();
+      } catch (e) {
+        $("shows-status").textContent = "Failed: " + e.message;
+        appendLog("[err] showtime fetch failed: " + e.message);
+        toast(e.message, "err");
+      } finally {
+        btn.disabled = false;
+        btn.textContent = "List All Available Times";
+      }
+    }
+
+    async function fetchLiveSeatMap(dateIndex, timeLabel) {
+      const cfg = readConfigFromForm();
+      $("seat-subtitle").textContent = `Loading live seat map for ${timeLabel}...`;
+      appendLog(`[ui] loading live seat map for ${cfg.cinema} @ ${timeLabel}...`);
+      try {
+        const data = await api("/api/seats", {
+          method: "POST",
+          body: JSON.stringify({ config: cfg, date_index: dateIndex, time: timeLabel }),
+        });
+        state.liveSeatMap = data;
+        const avail = (data.seats || []).filter((s) => s.status === "available").length;
+        appendLog(`[ui] loaded ${data.seats.length} seats (${avail} available) for schedule ${data.schedule_id}`);
+        renderSeatMap();
+        toast(`Loaded live seat map (${avail} available)`);
+      } catch (e) {
+        $("seat-subtitle").textContent = "Live seat map failed — showing blueprint (" + e.message + ")";
+        appendLog("[err] seat map load failed: " + e.message);
+        toast(e.message, "err");
+      }
+    }
+
+    async function saveConfig() {
+      try {
+        const cfg = readConfigFromForm();
+        const res = await api("/api/config", {
+          method: "POST",
+          body: JSON.stringify(cfg),
+        });
+        state.cfg = res.config;
+        setDiscordBadge(res.discord_configured);
+        appendLog(`[ui] saved config (${res.config.campaign}: ${res.config.movie} · ${res.config.seat})`);
+        toast("Saved config.toml");
+      } catch (e) {
+        toast(e.message, "err");
+        appendLog("[err] save failed: " + e.message);
+      }
+    }
+
+    async function runCheck() {
+      const btn = $("btn-check");
+      btn.disabled = true;
+      btn.textContent = "Checking...";
+      appendLog("[ui] running live read-only check...");
+      try {
+        const cfg = readConfigFromForm();
+        const res = await api("/api/check", {
+          method: "POST",
+          body: JSON.stringify({ config: cfg, source: $("watch-source").value }),
+        });
+        (res.messages || []).forEach((m) => appendLog("[check] " + m));
+        toast(res.found ? "Matching seat available!" : "Check finished — no match yet");
+      } catch (e) {
+        appendLog("[err] check failed: " + e.message);
+        toast(e.message, "err");
+      } finally {
+        btn.disabled = false;
+        btn.textContent = "Check Now";
+      }
+    }
+
+    async function toggleWatcher() {
+      try {
+        if (state.watcherRunning) {
+          await api("/api/watch/stop", { method: "POST" });
+          toast("Watcher stopped");
+        } else {
+          const cfg = readConfigFromForm();
+          await api("/api/watch/start", {
+            method: "POST",
+            body: JSON.stringify({ config: cfg, source: $("watch-source").value }),
+          });
+          toast("Watcher started");
+        }
+        await pollStatus();
+      } catch (e) {
+        toast(e.message, "err");
+        appendLog("[err] watcher toggle failed: " + e.message);
+      }
+    }
+
+    async function pollStatus() {
+      try {
+        const s = await api("/api/watch/status");
+        state.watcherRunning = !!s.running;
+        const pill = $("watcher-pill");
+        const btn = $("btn-watch");
+        if (s.running) {
+          pill.className = "pill live";
+          $("watcher-text").textContent = "Watching (pid " + s.pid + ")";
+          btn.textContent = "Stop Watcher";
+          btn.className = "warn";
+        } else if ($("watch_unreleased").checked) {
+          pill.className = "pill unreleased";
+          $("watcher-text").textContent = "Unreleased mode (idle)";
+          btn.textContent = "Start Watcher";
+          btn.className = "good";
+        } else {
+          pill.className = "pill";
+          $("watcher-text").textContent = "Idle";
+          btn.textContent = "Start Watcher";
+          btn.className = "good";
+        }
+
+        if (s.logs && s.logs.length) {
+          renderConsole(s.logs);
+        }
+
+        const linkBtn = $("saved-link-btn");
+        if (s.saved_link) {
+          linkBtn.href = s.saved_link;
+          linkBtn.style.display = "inline-block";
+        } else {
+          linkBtn.style.display = "none";
+        }
+      } catch (_) {}
+    }
+
+    // Event wiring
+    document.querySelectorAll(".tab").forEach((t) => {
+      t.onclick = () => {
+        document.querySelectorAll(".tab").forEach((x) => x.classList.remove("active"));
+        t.classList.add("active");
+        state.movieTab = t.dataset.mtab;
+        if (state.movieTab === "custom" || state.movieTab === "coming_soon") {
+          if (!$("movie_id").value || $("movie_id").value === "0") {
+            $("watch_unreleased").checked = true;
+            syncUnreleasedBanner();
+          }
+        }
+        renderMovieCatalog();
+      };
+    });
+
+    document.querySelectorAll(".mode-card").forEach((el) => {
+      el.onclick = () => syncModeUI(el.dataset.mode);
+    });
+
+    document.querySelectorAll("#window-presets .chip").forEach((b) => {
+      b.onclick = () => {
+        $("start").value = b.dataset.start;
+        $("end").value = b.dataset.end;
+      };
+    });
+
+    $("btn-add-date").onclick = () => {
+      const val = $("date-picker").value;
+      if (!val) return;
+      if (!state.cfg.dates) state.cfg.dates = [];
+      if (!state.cfg.dates.includes(val)) {
+        state.cfg.dates.push(val);
+        state.cfg.dates.sort();
+      }
+      renderSelectedDates();
+    };
+
+    $("watch_unreleased").onchange = syncUnreleasedBanner;
+    $("khalti_enabled").onchange = syncKhaltiUI;
+    $("rtl-toggle").onchange = renderSeatMap;
+    $("seat").oninput = renderSeatMap;
+    $("btn-blueprint-mode").onclick = () => {
+      state.liveSeatMap = null;
+      renderSeatMap();
+    };
+    $("btn-fetch-movies").onclick = fetchMovies;
+    $("btn-fetch-shows").onclick = fetchShows;
+    $("btn-save").onclick = saveConfig;
+    $("btn-check").onclick = runCheck;
+    $("btn-watch").onclick = toggleWatcher;
+    $("btn-clear-log").onclick = () => {
+      state.localLogs = [];
+      renderConsole([]);
+    };
+
+    (async function init() {
+      try {
+        const data = await api("/api/config");
+        $("cfg-path-label").textContent = data.config_path + (data.from_example ? " (example)" : "");
+        setDiscordBadge(data.discord_configured);
+        populateForm(data.config);
+        if (data.saved_link) {
+          $("saved-link-btn").href = data.saved_link;
+          $("saved-link-btn").style.display = "inline-block";
+        }
+        await pollStatus();
+        setInterval(pollStatus, 2500);
+      } catch (e) {
+        toast("Failed to load config: " + e.message, "err");
+      }
+    })();
+  </script>
 </body>
 </html>
