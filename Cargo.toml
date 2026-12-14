@@ -2,15 +2,27 @@
 name = "seatwatch"
 version = "0.1.0"
 edition = "2024"
+authors = ["Gaurav Phuyal"]
+description = "Watch a specific cinema seat on QFX Cinemas and Khalti Movies in Nepal"
+readme = "README.md"
+repository = "https://github.com/phuyalgaurav/seatwatch"
+license = "MIT"
+keywords = ["cinema", "qfx", "khalti", "cli", "cdp"]
+categories = ["command-line-utilities"]
 
 [dependencies]
-anyhow = "1"
-serde = { version = "1", features = ["derive"] }
-serde_json = "1"
-clap = { version = "4", features = ["derive"] }
+anyhow = "1.0"
 chrono = "0.4"
+clap = { version = "4.6", features = ["derive"] }
+regex = "1.13"
+serde = { version = "1.0", features = ["derive"] }
+serde_json = "1.0"
+tempfile = "3.27"
 toml = "0.9"
-regex = "1"
-tempfile = "3"
 tungstenite = "0.28"
-ureq = { version = "3", features = ["json"] }
+ureq = { version = "3.6", features = ["json"] }
+
+[profile.release]
+lto = "thin"
+codegen-units = 1
+strip = true
