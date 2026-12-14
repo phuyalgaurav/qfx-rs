@@ -82,13 +82,14 @@ fn run_qfx(cfg: &Config, state: &State, read_only: bool) -> Result<()> {
     }
 
     if cfg.mode == Mode::Alert {
+        let seats_label = cfg.target_seats().join(", ");
         let msg = format!(
             "{} | {} | {} {} | {} available (no hold). <{}>",
             cfg.movie,
             cfg.cinema,
             show.date,
             show.time,
-            cfg.seat,
+            seats_label,
             cfg.listing()
         );
         notify::send(cfg, &msg, None)?;

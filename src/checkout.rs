@@ -73,8 +73,15 @@ fn is_payment_url(url: &str) -> bool {
 }
 
 fn validate(body: &str, url: &str, cfg: &Config, show: &Show) -> Result<u32> {
-    let compact_seat = cfg.seat.replace('-', "");
-    let seat_re = Regex::new(&format!(r"(?i)\(x1 seats?\).*?\b{compact_seat}\b"))?;
+    let targets = cfg.target_seats();
+    let count = targets.len();
+    let count_re = Regex::new(&format!(r"(?i)\(x{count}\s+seats?\)"))?;
+    let all_seats_present = targets.iter().all(|s| {
+        let compact = s.replace('-', "");
+        Regex::new(&format!(r"(?i)\b{compact}\b"))
+            .map(|re| re.is_match(body))
+            .unwrap_or(false)
+    });
 
     let date_padded = show.date.format("%b %d, %Y").to_string();
     let date_unpadded = show.date.format("%b %-d, %Y").to_string();
@@ -86,7 +93,8 @@ fn validate(body: &str, url: &str, cfg: &Config, show: &Show) -> Result<u32> {
             && body.to_lowercase().contains(&cfg.cinema.to_lowercase())
             && (body.contains(&date_padded) || body.contains(&date_unpadded))
             && body.contains(&show_time)
-            && seat_re.is_match(body)
+            && count_re.is_match(body)
+            && all_seats_present
             && body.contains("Guest Checkout")
             && body.contains("Sign In"),
         "checkout page did not match expected show/seat"
@@ -110,21 +118,31 @@ pub fn begin(browser: &mut Browser, cfg: &Config, show: &Show) -> Result<String>
 }
 
 fn to_payment(browser: &mut Browser, cfg: &Config, show: &Show) -> Result<()> {
-    browser.click(&show.element)?;
+    let targets = cfg.target_seats();
+    ensure!(
+        show.elements.len() == targets.len() && !show.elements.is_empty(),
+        "seat elements did not match target seat count"
+    );
 
-    // yes, QFX actually spells the CSS class "selected_saet_name"
-    browser.wait(&format!(
-        "all('.selected_saet_name').map(text).filter(Boolean).join() === {}",
-        quote(&cfg.seat)
-    ))?;
+    for (seat_label, element) in &show.elements {
+        browser.click(element)?;
+        // yes, QFX actually spells the CSS class "selected_saet_name"
+        browser.wait(&format!(
+            "all('.selected_saet_name').map(text).filter(Boolean).some(t => t.toUpperCase().includes({}))",
+            quote(seat_label)
+        ))?;
+    }
 
     browser.click("all('button').filter(e => /^buy now$/i.test(text(e))).at(-1)")?;
     browser.wait("body.toLowerCase().includes('i agree to the terms and conditions')")?;
 
     let summary = browser.text()?;
+    let all_in_summary = targets
+        .iter()
+        .all(|s| summary.contains(&s.replace('-', "")) || summary.contains(s));
     ensure!(
-        summary.contains(&cfg.seat.replace('-', "")) && summary.contains(&cfg.movie),
-        "seat summary didn't match expected seat/movie"
+        all_in_summary && summary.contains(&cfg.movie),
+        "seat summary didn't match expected seats/movie"
     );
 
     if browser.eval("all('input[type=checkbox]').length === 1")? == true {
@@ -166,7 +184,8 @@ pub fn monitor(browser: &mut Browser, cfg: &Config, url: &str) -> Result<Status>
                 if thresholds.iter().any(|&t| remaining <= t) {
                     // drop any thresholds we've already crossed so we don't spam the same warning
                     thresholds.retain(|&t| t < remaining);
-                    let note = format!("{} - {} - {remaining}s left", cfg.movie, cfg.seat);
+                    let seats_label = cfg.target_seats().join(", ");
+                    let note = format!("{} - {} - {remaining}s left", cfg.movie, seats_label);
                     if let Err(err) = notify::send(cfg, &note, None) {
                         eprintln!("{err}");
                     }
@@ -182,9 +201,10 @@ pub fn monitor(browser: &mut Browser, cfg: &Config, url: &str) -> Result<Status>
 
 pub fn announce(cfg: &Config, state: &State, show: &Show, url: &str) -> Result<()> {
     state.store("checkout.url", url)?;
+    let seats_label = cfg.target_seats().join(", ");
     let msg = format!(
         "{} | {} | {} {} NPT | {} - payment required",
-        cfg.movie, cfg.cinema, show.date, show.time, cfg.seat
+        cfg.movie, cfg.cinema, show.date, show.time, seats_label
     );
 
     if !cfg.headless {
@@ -221,7 +241,7 @@ mod tests {
             id: "1".into(),
             date: "2026-12-18".parse().unwrap(),
             time: "18:00:00".parse().unwrap(),
-            element: String::new(),
+            elements: Vec::new(),
         };
 
         let body = "Avengers: Doomsday Dec 18, 2026 06:00 PM Labim Mall (x1 Seats) Platinum J8 Guest Checkout Sign In Time Remaining: 07:45";
@@ -238,6 +258,24 @@ mod tests {
         }
 
         assert!(validate(body, "https://example.org/payment/123/2", &cfg, &show).is_err());
+    }
+
+    #[test]
+    fn validate_multi_seat_checkout() {
+        let mut cfg = crate::config::example();
+        cfg.seats = vec!["J-8".into(), "J-9".into()];
+        let show = Show {
+            id: "1".into(),
+            date: "2026-12-18".parse().unwrap(),
+            time: "18:00:00".parse().unwrap(),
+            elements: Vec::new(),
+        };
+
+        let body = "Avengers: Doomsday Dec 18, 2026 06:00 PM Labim Mall (x2 Seats) Platinum J8, J9 Guest Checkout Sign In Time Remaining: 06:10";
+        let url = "https://www.qfxcinemas.com/payment/123/2";
+        assert_eq!(validate(body, url, &cfg, &show).unwrap(), 370);
+        assert!(validate(&body.replace("J9", "J10"), url, &cfg, &show).is_err());
+        assert!(validate(&body.replace("x2", "x1"), url, &cfg, &show).is_err());
     }
 }
 
@@ -287,7 +325,7 @@ Avengers: Doomsday
         id: "1".into(),
         date: "2026-12-18".parse().unwrap(),
         time: "18:00:00".parse().unwrap(),
-        element: "document.querySelector('#seat')".into(),
+        elements: vec![("J-8".into(), "document.querySelector('#seat')".into())],
     };
 
     to_payment(&mut browser, &cfg, &show).unwrap();

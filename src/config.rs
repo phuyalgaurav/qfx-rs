@@ -32,6 +32,8 @@ pub struct Config {
     pub city_id: u32,
     pub cinema: String,
     pub seat: String,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub seats: Vec<String>,
     pub start: String,
     pub end: String,
     pub dates: Vec<String>,
@@ -65,14 +67,56 @@ impl Config {
         let raw = fs::read_to_string(path).context("failed to read config file")?;
         let mut cfg: Self = toml::from_str(&raw)
             .map_err(|err| anyhow::anyhow!("invalid TOML: {}", err.message()))?;
-        cfg.seat = cfg.seat.to_ascii_uppercase();
+        cfg.normalize_seats();
         cfg.validate()?;
         Ok(cfg)
     }
 
+    pub fn normalize_seats(&mut self) {
+        self.seat = self.seat.trim().to_ascii_uppercase();
+        let mut list: Vec<String> = self
+            .seats
+            .iter()
+            .map(|s| s.trim().to_ascii_uppercase())
+            .filter(|s| !s.is_empty())
+            .collect();
+        if !list.is_empty() {
+            // dedupe while preserving order
+            let mut deduped = Vec::with_capacity(list.len());
+            for s in list.drain(..) {
+                if !deduped.contains(&s) {
+                    deduped.push(s);
+                }
+            }
+            self.seat = deduped[0].clone();
+            self.seats = if deduped.len() > 1 {
+                deduped
+            } else {
+                Vec::new()
+            };
+        }
+    }
+
+    pub fn target_seats(&self) -> Vec<String> {
+        if !self.seats.is_empty() {
+            return self
+                .seats
+                .iter()
+                .map(|s| s.trim().to_ascii_uppercase())
+                .filter(|s| !s.is_empty())
+                .collect();
+        }
+        let single = self.seat.trim().to_ascii_uppercase();
+        if single.is_empty() {
+            Vec::new()
+        } else {
+            vec![single]
+        }
+    }
+
     pub fn save(&self, path: &Path) -> Result<()> {
         let mut normalized = self.clone();
-        normalized.seat = normalized.seat.to_ascii_uppercase();
+        normalized.normalize_seats();
         normalized.validate()?;
         let body = toml::to_string_pretty(&normalized)?;
         let parent = path
@@ -98,10 +142,16 @@ impl Config {
                 .all(|s| !s.trim().is_empty()),
             "movie, city, and cinema must not be empty"
         );
+
+        let seat_re = regex::Regex::new("^[A-Z]+-[1-9][0-9]*$")?;
+        let targets = self.target_seats();
         ensure!(
-            regex::Regex::new("^[A-Z]+-[1-9][0-9]*$")?.is_match(&self.seat),
-            "seat should look like J-8"
+            (1..=6).contains(&targets.len()),
+            "choose between 1 and 6 seats"
         );
+        for s in &targets {
+            ensure!(seat_re.is_match(s), "seat '{s}' should look like J-8");
+        }
         ensure!(
             parse_time(&self.start)? <= parse_time(&self.end)?,
             "start time must be <= end time"
@@ -205,4 +255,20 @@ fn unreleased_movie_allowed_without_id() {
 
     cfg.watch_unreleased = true;
     assert!(cfg.validate().is_ok());
+}
+
+#[test]
+fn multi_seat_validation() {
+    let mut cfg = example();
+    cfg.seats = vec!["j-8".into(), "j-9".into(), "J-8".into()];
+    cfg.normalize_seats();
+    assert_eq!(cfg.target_seats(), vec!["J-8", "J-9"]);
+    assert_eq!(cfg.seat, "J-8");
+    assert!(cfg.validate().is_ok());
+
+    cfg.seats = vec!["J-1", "J-2", "J-3", "J-4", "J-5", "J-6", "J-7"]
+        .into_iter()
+        .map(String::from)
+        .collect();
+    assert!(cfg.validate().is_err());
 }

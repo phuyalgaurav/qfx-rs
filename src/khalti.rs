@@ -122,15 +122,25 @@ pub fn scan(cfg: &Config) -> Result<Option<String>> {
                 continue;
             }
 
-            let aria_label = format!("Seat {}, Available", cfg.seat.replace('-', ""));
-            let seat_count = browser.eval(&format!(
-                "all('[role=gridcell]').filter(e => e.getAttribute('aria-label') === {}).length",
-                quote(&aria_label)
-            ))?;
-            if seat_count == 1 {
+            let targets = cfg.target_seats();
+            let mut all_free = !targets.is_empty();
+            for seat in &targets {
+                let aria_label = format!("Seat {}, Available", seat.replace('-', ""));
+                let seat_count = browser.eval(&format!(
+                    "all('[role=gridcell]').filter(e => e.getAttribute('aria-label') === {}).length",
+                    quote(&aria_label)
+                ))?;
+                if seat_count != 1 {
+                    all_free = false;
+                    break;
+                }
+            }
+            if all_free {
                 let msg = format!(
-                    "{} | {} | {dt} NPT\n{} is available (no hold). [Sign in to book](<https://web.khalti.com/#/?showId={show_id}>) | [Seat map](<{map_url}>)",
-                    cfg.movie, khalti.name, cfg.seat
+                    "{} | {} | {dt} NPT\n{} available (no hold). [Sign in to book](<https://web.khalti.com/#/?showId={show_id}>) | [Seat map](<{map_url}>)",
+                    cfg.movie,
+                    khalti.name,
+                    targets.join(", ")
                 );
                 return Ok(Some(msg));
             }

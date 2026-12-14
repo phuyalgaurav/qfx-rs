@@ -5,17 +5,38 @@ use chrono::{NaiveDate, NaiveTime};
 use regex::Regex;
 use serde::Serialize;
 use serde_json::Value;
+use std::time::Duration;
 
 const DATES: &str = "all('article.booking_date_n_day')";
 const TIMES: &str = "all('.show-time-flow')";
+const QFX_API_BASE: &str = "https://website-api.qfxcinemas.com/api/v3/external";
 
 #[derive(Debug, Clone, Serialize)]
 pub struct MovieEntry {
     pub title: String,
     pub movie_id: Option<u32>,
-    pub city_id: Option<u32>,
     pub status: String,
     pub poster: Option<String>,
+    pub genre: String,
+    pub language: String,
+    pub rating: String,
+    pub release_date: String,
+    pub available_dates: Vec<String>,
+    pub available_cinemas: Vec<String>,
+}
+
+#[derive(Debug, Clone, Serialize)]
+pub struct CinemaEntry {
+    pub name: String,
+    pub cinema_id: u32,
+    pub city: String,
+    pub location: String,
+}
+
+#[derive(Debug, Clone, Serialize)]
+pub struct CatalogData {
+    pub movies: Vec<MovieEntry>,
+    pub cinemas: Vec<CinemaEntry>,
 }
 
 #[derive(Debug, Clone, Serialize)]
@@ -52,7 +73,7 @@ pub struct Show {
     pub id: String,
     pub date: NaiveDate,
     pub time: NaiveTime,
-    pub element: String,
+    pub elements: Vec<(String, String)>,
 }
 
 fn find_available_seat(layout: &Value, seat: &str) -> Result<Option<String>> {
@@ -178,31 +199,111 @@ fn ensure_city(browser: &mut Browser, city: &str) -> Result<()> {
     Ok(())
 }
 
-/// Look up an unreleased movie by title on the QFX homepage and return its booking movie_id
+fn qfx_http() -> ureq::Agent {
+    ureq::Agent::config_builder()
+        .timeout_global(Some(Duration::from_secs(15)))
+        .build()
+        .into()
+}
+
+fn fetch_api_json(path: &str) -> Result<Value> {
+    let url = format!("{QFX_API_BASE}/{path}");
+    let mut resp = qfx_http()
+        .get(&url)
+        .header("Origin", "https://www.qfxcinemas.com")
+        .header("Referer", "https://www.qfxcinemas.com/")
+        .call()
+        .with_context(|| format!("QFX API request failed: {path}"))?;
+    let val: Value = resp
+        .body_mut()
+        .read_json()
+        .context("failed to parse QFX API JSON")?;
+    Ok(val)
+}
+
+fn extract_records(val: &Value) -> Vec<Value> {
+    let recs = &val["Records"];
+    if let Some(arr) = recs["data"].as_array() {
+        return arr.clone();
+    }
+    recs.as_array().cloned().unwrap_or_default()
+}
+
+fn parse_movie_record(rec: &Value, status: &str) -> Option<MovieEntry> {
+    let title = rec["movie_title"]
+        .as_str()
+        .or_else(|| rec["alternate_movie_name_language"].as_str())?
+        .trim();
+    if title.is_empty() {
+        return None;
+    }
+
+    let poster = rec["languageSpecificImages"]
+        .as_array()
+        .and_then(|imgs| imgs.first())
+        .and_then(|img| img["artwork"].as_str())
+        .filter(|s| s.starts_with("http"))
+        .map(str::to_owned);
+
+    let available_dates = rec["available_dates"]
+        .as_str()
+        .map(|s| {
+            s.split(',')
+                .map(|d| d.trim().to_owned())
+                .filter(|d| !d.is_empty())
+                .collect()
+        })
+        .unwrap_or_default();
+
+    let available_cinemas = rec["available_cinemas"]
+        .as_str()
+        .map(|s| {
+            s.split(',')
+                .filter_map(|entry| entry.split('|').next())
+                .map(|c| c.trim().to_owned())
+                .filter(|c| !c.is_empty())
+                .collect()
+        })
+        .unwrap_or_default();
+
+    Some(MovieEntry {
+        title: title.to_owned(),
+        movie_id: rec["movie_id"].as_u64().map(|v| v as u32),
+        status: status.to_owned(),
+        poster,
+        genre: rec["genre_name"].as_str().unwrap_or("").to_owned(),
+        language: rec["lang_name"]
+            .as_str()
+            .or_else(|| rec["lang_names"].as_str())
+            .unwrap_or("")
+            .to_owned(),
+        rating: rec["rating"].as_str().unwrap_or("").to_owned(),
+        release_date: rec["original_release_date"]
+            .as_str()
+            .or_else(|| rec["mrrdr_release_date"].as_str())
+            .unwrap_or("")
+            .to_owned(),
+        available_dates,
+        available_cinemas,
+    })
+}
+
+/// Look up an unreleased movie by title against QFX's now-showing API and return its movie_id
 /// once tickets go live.
-pub fn discover_movie_id(browser: &mut Browser, cfg: &Config) -> Result<Option<u32>> {
-    browser.go("https://www.qfxcinemas.com/")?;
-    ensure_city(browser, &cfg.city)?;
-    pause(1200);
-
-    let title_needle = quote(&cfg.movie.trim().to_lowercase());
-    let js = format!(
-        r#"(() => {{
-  const want = {title_needle};
-  const links = all('a[href*="/now-showing-booking/"]');
-  for (const a of links) {{
-    const card = a.closest('article, .movie-card, .card, li, div');
-    const txt = (text(a) + ' ' + (card ? text(card) : '')).toLowerCase();
-    if (txt.includes(want)) {{
-      const m = a.getAttribute('href')?.match(/\/now-showing-booking\/(\d+)\//);
-      if (m) return Number(m[1]);
-    }}
-  }}
-  return null;
-}})()"#
-    );
-
-    Ok(browser.eval(&js)?.as_u64().map(|id| id as u32))
+pub fn discover_movie_id(cfg: &Config) -> Result<Option<u32>> {
+    let needle = cfg.movie.trim().to_lowercase();
+    let val = fetch_api_json("now-showing-movies")?;
+    for rec in extract_records(&val) {
+        let Some(entry) = parse_movie_record(&rec, "now_showing") else {
+            continue;
+        };
+        if entry.title.to_lowercase().contains(&needle)
+            && let Some(id) = entry.movie_id
+        {
+            return Ok(Some(id));
+        }
+    }
+    Ok(None)
 }
 
 fn split_seat_label(raw: &str) -> (String, String) {
@@ -277,77 +378,60 @@ pub fn parse_seat_map(layout: &Value) -> Result<Vec<SeatCell>> {
     Ok(seats)
 }
 
-pub fn catalog(browser: &mut Browser, city: &str) -> Result<Vec<MovieEntry>> {
-    browser.go("https://www.qfxcinemas.com/")?;
-    ensure_city(browser, city)?;
-    pause(1500);
+pub fn catalog() -> Result<CatalogData> {
+    let mut movies = Vec::new();
+    let mut seen_ids = std::collections::HashSet::new();
 
-    let js = r#"(() => {
-  const seen = new Set();
-  const out = [];
-
-  const cleanTitle = (el) => {
-    const heading = el.querySelector('h1,h2,h3,h4,h5,h6,.movie-name,.title,p');
-    const raw = text(heading || el);
-    return raw.replace(/\b(buy tickets?|book now|now showing|coming soon|next change|trailer)\b/gi, '').trim();
-  };
-
-  for (const a of all('a[href*="/now-showing-booking/"]')) {
-    const href = a.getAttribute('href') || '';
-    const m = href.match(/\/now-showing-booking\/(\d+)\/(\d+)/);
-    if (!m) continue;
-    const movieId = Number(m[1]);
-    const cityId = Number(m[2]);
-    const card = a.closest('article, .movie-card, .card, li, .slick-slide, div') || a;
-    const title = cleanTitle(card) || text(a);
-    const key = 'now:' + movieId;
-    if (!title || seen.has(key)) continue;
-    seen.add(key);
-    const img = card.querySelector('img');
-    out.push({
-      title,
-      movie_id: movieId,
-      city_id: cityId,
-      status: 'now_showing',
-      poster: img?.src || null,
-    });
-  }
-
-  for (const a of all('a[href*="/coming-soon"], a[href*="/next-change"], a[href*="/movie-detail"]')) {
-    const card = a.closest('article, .movie-card, .card, li, .slick-slide, div') || a;
-    const title = cleanTitle(card) || text(a);
-    const key = 'soon:' + title.toLowerCase();
-    if (!title || title.length < 2 || seen.has(key)) continue;
-    seen.add(key);
-    const img = card.querySelector('img');
-    out.push({
-      title,
-      movie_id: null,
-      city_id: null,
-      status: 'coming_soon',
-      poster: img?.src || null,
-    });
-  }
-
-  return out;
-})()"#;
-
-    let raw = browser.eval(js)?;
-    let arr = raw.as_array().cloned().unwrap_or_default();
-    let mut entries = Vec::new();
-    for item in arr {
-        let Some(title) = item["title"].as_str() else {
-            continue;
-        };
-        entries.push(MovieEntry {
-            title: title.to_owned(),
-            movie_id: item["movie_id"].as_u64().map(|v| v as u32),
-            city_id: item["city_id"].as_u64().map(|v| v as u32),
-            status: item["status"].as_str().unwrap_or("now_showing").to_owned(),
-            poster: item["poster"].as_str().map(str::to_owned),
-        });
+    if let Ok(now_val) = fetch_api_json("now-showing-movies") {
+        for rec in extract_records(&now_val) {
+            if let Some(entry) = parse_movie_record(&rec, "now_showing") {
+                if let Some(id) = entry.movie_id {
+                    seen_ids.insert(id);
+                }
+                movies.push(entry);
+            }
+        }
     }
-    Ok(entries)
+
+    if let Ok(soon_val) = fetch_api_json("coming-soon-movies?limit=1000&currentPage=1&rtk=true") {
+        for rec in extract_records(&soon_val) {
+            if let Some(entry) = parse_movie_record(&rec, "coming_soon") {
+                if entry.movie_id.is_some_and(|id| seen_ids.contains(&id)) {
+                    continue;
+                }
+                movies.push(entry);
+            }
+        }
+    }
+
+    let mut cinemas = Vec::new();
+    if let Ok(cine_val) = fetch_api_json("cinemas") {
+        for rec in extract_records(&cine_val) {
+            let Some(name) = rec["cinema_name"].as_str() else {
+                continue;
+            };
+            let Some(cinema_id) = rec["cinema_id"].as_u64() else {
+                continue;
+            };
+            cinemas.push(CinemaEntry {
+                name: name.trim().to_owned(),
+                cinema_id: cinema_id as u32,
+                city: rec["city_name"].as_str().unwrap_or("").trim().to_owned(),
+                location: rec["cinema_location"]
+                    .as_str()
+                    .unwrap_or("")
+                    .trim()
+                    .to_owned(),
+            });
+        }
+    }
+
+    ensure!(
+        !movies.is_empty() || !cinemas.is_empty(),
+        "could not load catalog from QFX API"
+    );
+
+    Ok(CatalogData { movies, cinemas })
 }
 
 pub fn list_shows(browser: &mut Browser, cfg: &Config) -> Result<Vec<DateShows>> {
@@ -454,7 +538,7 @@ pub fn fetch_seat_map(
 pub fn scan(browser: &mut Browser, cfg: &Config, only_id: Option<&str>) -> Result<Option<Show>> {
     let mut resolved = cfg.clone();
     if resolved.movie_id == 0 && resolved.watch_unreleased {
-        let Some(found_id) = discover_movie_id(browser, &resolved)? else {
+        let Some(found_id) = discover_movie_id(&resolved)? else {
             println!("QFX: {} not released for booking yet", resolved.movie);
             return Ok(None);
         };
@@ -466,6 +550,7 @@ pub fn scan(browser: &mut Browser, cfg: &Config, only_id: Option<&str>) -> Resul
     }
 
     let cfg = &resolved;
+    let wanted_seats = cfg.target_seats();
     browser.go(&cfg.listing())?;
     ensure_city(browser, &cfg.city)?;
 
@@ -521,18 +606,31 @@ pub fn scan(browser: &mut Browser, cfg: &Config, only_id: Option<&str>) -> Resul
                 continue;
             }
 
-            if let Some(element) = find_available_seat(&layout, &cfg.seat)?
-                && browser.eval(&format!("!!{element}"))? == true
-            {
+            let mut matched = Vec::with_capacity(wanted_seats.len());
+            for seat_code in &wanted_seats {
+                if let Some(element) = find_available_seat(&layout, seat_code)?
+                    && browser.eval(&format!("!!{element}"))? == true
+                {
+                    matched.push((seat_code.clone(), element));
+                } else {
+                    matched.clear();
+                    break;
+                }
+            }
+
+            if matched.len() == wanted_seats.len() {
                 println!(
                     "QFX: {} {} {} {} available ({schedule_id})",
-                    cfg.cinema, date, time, cfg.seat
+                    cfg.cinema,
+                    date,
+                    time,
+                    wanted_seats.join(", ")
                 );
                 return Ok(Some(Show {
                     id: schedule_id,
                     date,
                     time,
-                    element,
+                    elements: matched,
                 }));
             }
         }

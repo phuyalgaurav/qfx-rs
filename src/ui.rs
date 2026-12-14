@@ -228,7 +228,7 @@ fn handle_conn(mut stream: TcpStream, app: &App) -> Result<()> {
     let result = match (req.method.as_str(), req.path.as_str()) {
         ("GET", "/api/config") => api_get_config(app),
         ("POST", "/api/config") => api_save_config(app, &req.body),
-        ("POST", "/api/movies") => api_movies(app, &req.body),
+        ("GET", "/api/movies") | ("POST", "/api/movies") => api_movies(),
         ("POST", "/api/shows") => api_shows(&req.body),
         ("POST", "/api/seats") => api_seats(&req.body),
         ("POST", "/api/check") => api_check(&req.body),
@@ -288,7 +288,7 @@ fn api_get_config(app: &App) -> Result<Value> {
 
 fn api_save_config(app: &App, body: &[u8]) -> Result<Value> {
     let mut cfg: Config = serde_json::from_slice(body).context("invalid config JSON")?;
-    cfg.seat = cfg.seat.to_ascii_uppercase();
+    cfg.normalize_seats();
     cfg.save(&app.config_path)?;
     let discord_ok = notify::hook(&cfg).ok().flatten().is_some();
     Ok(json!({
@@ -298,23 +298,9 @@ fn api_save_config(app: &App, body: &[u8]) -> Result<Value> {
     }))
 }
 
-#[derive(Deserialize)]
-struct MoviesReq {
-    city: String,
-    #[serde(default)]
-    config: Option<Config>,
-}
-
-fn api_movies(app: &App, body: &[u8]) -> Result<Value> {
-    let req: MoviesReq = serde_json::from_slice(body).context("invalid movies request")?;
-    let mut cfg = match req.config {
-        Some(c) => c,
-        None => load_or_example(&app.config_path)?.0,
-    };
-    cfg.headless = true;
-    let mut browser = Browser::start(&cfg)?;
-    let movies = qfx::catalog(&mut browser, &req.city)?;
-    Ok(json!({ "movies": movies }))
+fn api_movies() -> Result<Value> {
+    let data = qfx::catalog()?;
+    Ok(serde_json::to_value(data)?)
 }
 
 fn api_shows(body: &[u8]) -> Result<Value> {
@@ -349,7 +335,7 @@ struct CheckReq {
 
 fn api_check(body: &[u8]) -> Result<Value> {
     let mut req: CheckReq = serde_json::from_slice(body).context("invalid check request")?;
-    req.config.seat = req.config.seat.to_ascii_uppercase();
+    req.config.normalize_seats();
     req.config.validate()?;
     let src = req.source.as_deref().unwrap_or("both");
 
@@ -362,8 +348,12 @@ fn api_check(body: &[u8]) -> Result<Value> {
             Ok(Some(show)) => {
                 found = true;
                 messages.push(format!(
-                    "QFX: {} {} {} {} is AVAILABLE (schedule {})",
-                    req.config.cinema, show.date, show.time, req.config.seat, show.id
+                    "QFX: {} {} {} {} AVAILABLE (schedule {})",
+                    req.config.cinema,
+                    show.date,
+                    show.time,
+                    req.config.target_seats().join(", "),
+                    show.id
                 ));
             }
             Ok(None) => {
@@ -410,7 +400,7 @@ fn api_watch_start(app: &App, body: &[u8]) -> Result<Value> {
     };
 
     if let Some(mut cfg) = req.config {
-        cfg.seat = cfg.seat.to_ascii_uppercase();
+        cfg.normalize_seats();
         cfg.save(&app.config_path)?;
     } else {
         Config::load(&app.config_path)?;
