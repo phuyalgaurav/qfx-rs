@@ -163,3 +163,15 @@ fn boundaries() {
     cfg.max_attempts = 3;
     assert!(cfg.validate().is_err());
 }
+
+#[test]
+fn bad_seat_and_reversed_window() {
+    let mut cfg = example();
+    cfg.seat = "J8".into();
+    assert!(cfg.validate().is_err());
+
+    let mut cfg = example();
+    cfg.start = "20:00".into();
+    cfg.end = "18:00".into();
+    assert!(cfg.validate().is_err());
+}

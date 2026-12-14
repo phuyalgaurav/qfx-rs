@@ -161,7 +161,8 @@ fn run_pass(args: &Args, cfg: &Config, state: &State) -> Result<()> {
     let read_only = args.action == Action::Check;
     let mut had_error = false;
 
-    let sources: [(&str, fn(&Config, &State, bool) -> Result<()>); 2] =
+    type SourceFn = fn(&Config, &State, bool) -> Result<()>;
+    let sources: [(&str, SourceFn); 2] =
         [("qfx", run_qfx), ("khalti", run_khalti)];
 
     for (name, runner) in sources {
