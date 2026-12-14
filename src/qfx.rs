@@ -123,20 +123,66 @@ fn read_showtimes(browser: &mut Browser, cfg: &Config, date_idx: usize) -> Resul
     Ok(serde_json::from_value(raw)?)
 }
 
-pub fn scan(browser: &mut Browser, cfg: &Config, only_id: Option<&str>) -> Result<Option<Show>> {
-    browser.go(&cfg.listing())?;
+fn ensure_city(browser: &mut Browser, city: &str) -> Result<()> {
     // sometimes the city is already preselected and the city picker modal never opens
     browser.wait(&format!(
-        "body.includes('Cities') || body.trimStart().startsWith({})",
-        quote(&cfg.city)
+        "body.includes('Cities') || body.trimStart().startsWith({}) || all('a[href*=\"/now-showing-booking/\"]').length > 0",
+        quote(city)
     ))?;
     if browser.eval("body.includes('Cities')")? == true {
         browser.click(&format!(
             "all('*').filter(e => text(e) === {}).at(-1)",
-            quote(&cfg.city)
+            quote(city)
         ))?;
         pause(2200);
     }
+    Ok(())
+}
+
+/// Look up an unreleased movie by title on the QFX homepage and return its booking movie_id
+/// once tickets go live.
+pub fn discover_movie_id(browser: &mut Browser, cfg: &Config) -> Result<Option<u32>> {
+    browser.go("https://www.qfxcinemas.com/")?;
+    ensure_city(browser, &cfg.city)?;
+    pause(1200);
+
+    let title_needle = quote(&cfg.movie.trim().to_lowercase());
+    let js = format!(
+        r#"(() => {{
+  const want = {title_needle};
+  const links = all('a[href*="/now-showing-booking/"]');
+  for (const a of links) {{
+    const card = a.closest('article, .movie-card, .card, li, div');
+    const txt = (text(a) + ' ' + (card ? text(card) : '')).toLowerCase();
+    if (txt.includes(want)) {{
+      const m = a.getAttribute('href')?.match(/\/now-showing-booking\/(\d+)\//);
+      if (m) return Number(m[1]);
+    }}
+  }}
+  return null;
+}})()"#
+    );
+
+    Ok(browser.eval(&js)?.as_u64().map(|id| id as u32))
+}
+
+pub fn scan(browser: &mut Browser, cfg: &Config, only_id: Option<&str>) -> Result<Option<Show>> {
+    let mut resolved = cfg.clone();
+    if resolved.movie_id == 0 && resolved.watch_unreleased {
+        let Some(found_id) = discover_movie_id(browser, &resolved)? else {
+            println!("QFX: {} not released for booking yet", resolved.movie);
+            return Ok(None);
+        };
+        println!(
+            "QFX: {} bookings opened! (movie_id={found_id})",
+            resolved.movie
+        );
+        resolved.movie_id = found_id;
+    }
+
+    let cfg = &resolved;
+    browser.go(&cfg.listing())?;
+    ensure_city(browser, &cfg.city)?;
 
     let num_dates = open_listing(browser, cfg)?;
     println!("QFX: {num_dates} dates for {}", cfg.movie);

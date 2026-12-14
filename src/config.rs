@@ -1,17 +1,18 @@
 use anyhow::{Context, Result, ensure};
 use chrono::{NaiveDate, NaiveTime};
-use serde::Deserialize;
+use serde::{Deserialize, Serialize};
 use std::fs;
+use std::io::Write;
 use std::path::{Path, PathBuf};
 
-#[derive(Deserialize, Clone, PartialEq)]
+#[derive(Deserialize, Serialize, Clone, PartialEq)]
 #[serde(rename_all = "lowercase")]
 pub enum Mode {
     Alert,
     Checkout,
 }
 
-#[derive(Deserialize, Clone)]
+#[derive(Deserialize, Serialize, Clone)]
 #[serde(deny_unknown_fields)]
 pub struct Partner {
     pub theatre: String,
@@ -19,12 +20,14 @@ pub struct Partner {
     pub slug: String,
 }
 
-#[derive(Deserialize, Clone)]
+#[derive(Deserialize, Serialize, Clone)]
 #[serde(deny_unknown_fields)]
 pub struct Config {
     pub campaign: String,
     pub movie: String,
     pub movie_id: u32,
+    #[serde(default)]
+    pub watch_unreleased: bool,
     pub city: String,
     pub city_id: u32,
     pub cinema: String,
@@ -67,9 +70,23 @@ impl Config {
         Ok(cfg)
     }
 
+    pub fn save(&self, path: &Path) -> Result<()> {
+        let mut normalized = self.clone();
+        normalized.seat = normalized.seat.to_ascii_uppercase();
+        normalized.validate()?;
+        let body = toml::to_string_pretty(&normalized)?;
+        let parent = path.parent().filter(|p| !p.as_os_str().is_empty()).unwrap_or(Path::new("."));
+        let mut tmp = tempfile::NamedTempFile::new_in(parent)?;
+        tmp.write_all(body.as_bytes())?;
+        tmp.persist(path)?;
+        Ok(())
+    }
+
     pub fn validate(&self) -> Result<()> {
         ensure!(
-            is_valid_key(&self.campaign) && self.movie_id > 0 && self.city_id > 0,
+            is_valid_key(&self.campaign)
+                && (self.movie_id > 0 || self.watch_unreleased)
+                && self.city_id > 0,
             "invalid campaign name or movie/city id"
         );
         ensure!(
@@ -174,4 +191,15 @@ fn bad_seat_and_reversed_window() {
     cfg.start = "20:00".into();
     cfg.end = "18:00".into();
     assert!(cfg.validate().is_err());
+}
+
+#[test]
+fn unreleased_movie_allowed_without_id() {
+    let mut cfg = example();
+    cfg.movie_id = 0;
+    cfg.watch_unreleased = false;
+    assert!(cfg.validate().is_err());
+
+    cfg.watch_unreleased = true;
+    assert!(cfg.validate().is_ok());
 }
